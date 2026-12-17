@@ -1,0 +1,159 @@
+/* docx 편집기가 창 전체를 쓴다 — 편집기 자체 도구 줄·쪽 화면 */
+body.fx-docx { overflow: hidden; }
+body.fx-docx #view { padding: 0; height: 100vh; }
+body.fx-docx #banner { display: none !important; }
+.docxhost { height: 100vh; display: flex; flex-direction: column; }
+.docxhost > * { flex: 1 1 auto; min-height: 0; }
+/* 덧붙인 도구(도형·글상자·채우기·선) — 편집기 도구 줄과 같은 모양 */
+.fxd-extra { display: inline-flex; align-items: center; gap: 2px; padding-left: 6px; margin-left: 4px; border-left: 1px solid var(--fx-line, #dadce0); }
+.fxd-pop { position: relative; display: inline-flex; }
+.fxd-btn { font: 13px "Segoe UI", "Malgun Gothic", sans-serif; height: 28px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; color: var(--fx-text, #202124); cursor: pointer; white-space: nowrap; }
+.fxd-btn:hover { background: var(--fx-hover, #e8eaed); }
+.fxd-btn.on { background: var(--fx-on, #d3e3fd); color: var(--fx-on-text, #0b57d0); }
+.fxd-menu { position: absolute; top: 32px; right: 0; z-index: 2000; background: var(--fx-surface, #fff); color: var(--fx-text, #202124); border: 1px solid var(--fx-line, #dadce0); border-radius: 8px; box-shadow: 0 4px 16px var(--fx-shadow, rgba(60,64,67,.2)); padding: 8px; }
+.fxd-grid { display: grid; grid-template-columns: repeat(5, 40px); gap: 4px; }
+.fxd-shape { width: 40px; height: 32px; border: 1px solid transparent; border-radius: 4px; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.fxd-shape:hover { background: var(--fx-hover, #e8eaed); border-color: var(--fx-line, #dadce0); }
+.fxd-sw { display: grid; grid-template-columns: repeat(10, 18px); gap: 3px; width: max-content; }
+.fxd-sw span { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); cursor: pointer; }
+.fxd-sw .fxd-none { grid-column: 1 / -1; width: auto; height: 22px; font-size: 12px; line-height: 22px; text-align: center; background: var(--fx-field, #fff); color: var(--fx-text, #202124); }
+.fxd-sub { font-size: 11px; color: var(--fx-sub, #5f6368); margin: 8px 2px 3px; }
+.fxd-rows { display: flex; flex-direction: column; gap: 1px; }
+.fxd-row { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px 6px; border-radius: 4px; cursor: pointer; font: inherit; font-size: 12px; text-align: left; color: inherit; }
+.fxd-row:hover { background: var(--fx-head, #f1f3f4); }
+.fxd-row.on { background: var(--fx-soft, #e8f0fe); }
+.fxd-row span { width: 64px; flex: none; }
+.fxd-row i { flex: 1; height: 0; border-top: 1px solid var(--fx-text, #202124); }
+/* 자유 회전 손잡이 */
+.fxd-rot { position: fixed; z-index: 50; width: 12px; height: 12px; border-radius: 50%; background: var(--fx-surface, #fff); border: 1.5px solid #1a73e8; cursor: grab; display: none; box-sizing: border-box; touch-action: none; }
+.fxd-rot:hover { background: var(--fx-soft, #e8f0fe); }
+.fxd-rotstem { position: fixed; z-index: 49; width: 0; border-left: 1px solid #1a73e8; transform-origin: 0 0; display: none; pointer-events: none; }
+body.fxd-rotating, body.fxd-rotating * { cursor: grabbing !important; }
+.fxd-arrows { display: grid; grid-template-columns: repeat(6, 36px); gap: 2px; }
+.fxd-arrow { width: 36px; height: 24px; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; }
+.fxd-arrow:hover { background: var(--fx-head, #f1f3f4); border-color: var(--fx-line, #dadce0); }
+.fxd-arrow.on { background: var(--fx-soft, #e8f0fe); border-color: #1a73e8; }
+/* 덧붙인 대화 상자(쪽 설정·수식 등) */
+.fxd-dlg { min-width: 420px; }
+.fxd-dlg-body { padding: 0 16px 8px; overflow: auto; }
+.fxd-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+.fxd-fs { border: 1px solid var(--fx-line, #dadce0); border-radius: 6px; padding: 6px 10px 8px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.fxd-fs legend { font-weight: 600; padding: 0 4px; font-size: 12px; }
+.fxd-row { display: flex; align-items: center; gap: 8px; }
+.fxd-lab { width: 56px; flex: none; color: var(--fx-sub, #5f6368); }
+.fxd-num { width: 80px; }
+.fxd-unit { color: var(--fx-sub, #5f6368); font-size: 12px; }
+.fxd-grow { flex: 1; }
+.fx-dlg-foot { display: flex; gap: 8px; align-items: center; }
+/* 수식 */
+.fx-math-meas { position: absolute; left: -9999px; top: 0; visibility: hidden; white-space: nowrap; }
+.fx-math { display: inline-block; white-space: nowrap; line-height: normal; color: inherit; }
+.fx-math math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto Sans Math", math; }
+.fxd-mathform { display: flex; flex-direction: column; gap: 8px; min-width: 560px; }
+.fxd-tex { font: 14px Consolas, "D2Coding", monospace; width: 100%; box-sizing: border-box; resize: vertical; }
+.fxd-pal { display: flex; flex-wrap: wrap; gap: 3px; }
+.fxd-palbtn { padding: 2px 7px; font-size: 12px; min-width: 0; }
+.fxd-mathprev { min-height: 56px; border: 1px solid var(--fx-line, #dadce0); border-radius: 6px; padding: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; overflow: auto; background: var(--fx-field, #fff); color: var(--fx-text, #202124); }
+.fxd-err { color: var(--fxd-err, #c5221f); font-size: 12px; min-height: 16px; }
+.fxd-sub2 { font-size: 11px; color: var(--fx-sub, #5f6368); }
+/* 맞춤법: 쪽 위 겹침층(빨간 물결 밑줄) · 우클릭 메뉴 */
+.fxsp-layer { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.fxsp-err { position: absolute; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='3'%3E%3Cpath d='M0 2.5 Q1.5 0 3 1.5 T6 0.5' fill='none' stroke='%23e0281e' stroke-width='0.9'/%3E%3C/svg%3E") repeat-x left bottom; background-size: 6px 3px; }
+.fxsp-menu { position: fixed; z-index: 4000; min-width: 180px; background: var(--fx-surface, #fff); color: var(--fx-text, #202124); border: 1px solid var(--fx-line, #dadce0); border-radius: 8px; box-shadow: 0 4px 16px var(--fxsp-shadow, rgba(60,64,67,.25)); padding: 4px; font: 13px "Segoe UI", "Malgun Gothic", sans-serif; }
+.fxsp-head { font-size: 11px; color: var(--fx-sub, #5f6368); padding: 4px 8px 2px; }
+.fxsp-msg { font-size: 11px; color: var(--fx-faint, #80868b); padding: 0 8px 4px; max-width: 260px; line-height: 1.35; }
+.fxsp-item { display: flex !important; justify-content: flex-start !important; width: 100%; text-align: left !important; border: 0; background: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; font: inherit; color: var(--fx-text, #202124); }
+.fxsp-item:hover { background: var(--fx-head, #f1f3f4); }
+.fxsp-sugg { font-weight: 600; }
+.fxsp-none { padding: 6px 10px; color: var(--fx-faint, #80868b); }
+.fxsp-sep { height: 1px; background: var(--fx-hover, #e8eaed); margin: 4px 0; }
+/* 「AI로 만들기…」 우클릭 항목 */
+.fxai-sep { height: 1px; background: var(--fx-hover, #e8eaed); margin: 4px 0; }
+.fxai-item { display: flex !important; align-items: center; width: 100%; padding: 8px 12px 8px 38px; border: 0; background: transparent; cursor: pointer; font-size: 13px; text-align: left; color: var(--fxd-link, #1a73e8); font-weight: 600; }
+.fxai-item:hover { background: var(--fx-head, #f1f3f4); }
+
+/* 서식 복사 · 도구 묶음 · 단어 수 · 각주 · 책갈피 */
+.fxd-painting .layout-page, .fxd-painting .layout-page * { cursor: copy !important; }
+.fxd-menu .fxd-item { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 4px; }
+.fxd-menu .fxd-item:hover { background: var(--fx-hover, rgba(128,128,128,.18)); }
+.fxd-wc { border-collapse: collapse; min-width: 260px; }
+.fxd-wc th { text-align: left; font-weight: normal; padding: 4px 16px 4px 0; opacity: .8; }
+.fxd-wc td { text-align: right; padding: 4px 0 4px 16px; font-variant-numeric: tabular-nums; }
+.fxd-wc .fxd-wch { font-weight: 600; }
+.fxd-notetext { width: 100%; min-width: 360px; box-sizing: border-box; resize: vertical; font: inherit; }
+.fxd-bmname { width: 100%; box-sizing: border-box; }
+.fxd-bmlist { max-height: 220px; overflow: auto; min-width: 380px; }
+.fxd-bm { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+.fxd-bm b { min-width: 90px; }
+.fxd-bmtext { flex: 1; opacity: .7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fxd-bmnone { opacity: .6; padding: 4px 0; }
+
+/* 그림 밝기·대비·자르기 */
+.fxd-lum { display: flex; gap: 3px; padding: 2px 6px 6px; }
+.fxd-lumbtn { flex: 1; padding: 3px 0; border: 1px solid var(--vscode-widget-border, rgba(128,128,128,.4)); background: none; color: inherit; font: inherit; font-size: 11px; border-radius: 3px; cursor: pointer; }
+.fxd-lumbtn.on { background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); }
+.fxd-cropprev { position: relative; margin: 0 auto 8px; background: #888; overflow: hidden; }
+.fxd-cropprev img { width: 100%; height: 100%; display: block; opacity: .35; }
+.fxd-cropbox { position: absolute; outline: 2px solid #fff; box-shadow: 0 0 0 1px #000; background: transparent; }
+.fxd-cropform { min-width: 260px; }
+.fxd-cropdlg .fxd-cropform { display: flex !important; flex-direction: column; gap: 6px; }
+.fxd-cropdlg .fxd-cropform .fxd-row { display: flex; align-items: center; gap: 8px; }
+.fxd-cropdlg .fxd-cropform .fxd-lab { width: 52px; }
+.fxd-cropbox { box-shadow: 0 0 0 1px #000, 0 0 0 999px rgba(0,0,0,.25); }
+/* 기호 · 날짜 */
+.fxd-symgrid { display: grid; grid-template-columns: repeat(12, 30px); gap: 3px; }
+.fxd-sym { width: 30px; height: 30px; padding: 0; border: 1px solid var(--vscode-widget-border, rgba(128,128,128,.35)); background: none; color: inherit; font-size: 16px; cursor: pointer; border-radius: 3px; }
+.fxd-sym:hover { background: var(--vscode-list-hoverBackground, rgba(128,128,128,.18)); }
+.fxd-datelist { display: flex; flex-direction: column; min-width: 280px; }
+.fxd-date { text-align: left; padding: 5px 8px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 3px; }
+.fxd-date.on { background: var(--vscode-list-activeSelectionBackground, #0e639c); color: var(--vscode-list-activeSelectionForeground, #fff); }
+/* 그림 자르기 손잡이(Word·pptx 와 같음): 원래 그림 전체는 흐리게, 남길 부분은 그대로, 틀 가장자리에 검은 꺾쇠·막대 */
+.fxd-cropov { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+.fxd-cropghost, .fxd-cropkeep { position: fixed; max-width: none; pointer-events: none; user-select: none; }
+.fxd-cropghost { opacity: .38; outline: 1px dashed rgba(60,60,60,.85); }
+.fxd-cropframe { position: fixed; outline: 1px solid #000; box-sizing: border-box; pointer-events: none; }
+.fxd-croph { position: absolute; pointer-events: auto; box-sizing: border-box; }
+.fxd-croph-n, .fxd-croph-s { width: 22px; height: 6px; left: 50%; margin-left: -11px; background: #000; border: 1px solid #fff; cursor: ns-resize; }
+.fxd-croph-n { top: -3px; } .fxd-croph-s { bottom: -3px; }
+.fxd-croph-e, .fxd-croph-w { width: 6px; height: 22px; top: 50%; margin-top: -11px; background: #000; border: 1px solid #fff; cursor: ew-resize; }
+.fxd-croph-w { left: -3px; } .fxd-croph-e { right: -3px; }
+.fxd-croph-nw, .fxd-croph-ne, .fxd-croph-sw, .fxd-croph-se { width: 16px; height: 16px; border: 0 solid #000; filter: drop-shadow(0 0 1px #fff); }
+.fxd-croph-nw { left: -3px; top: -3px; border-width: 6px 0 0 6px; cursor: nwse-resize; }
+.fxd-croph-ne { right: -3px; top: -3px; border-width: 6px 6px 0 0; cursor: nesw-resize; }
+.fxd-croph-sw { left: -3px; bottom: -3px; border-width: 0 0 6px 6px; cursor: nesw-resize; }
+.fxd-croph-se { right: -3px; bottom: -3px; border-width: 0 6px 6px 0; cursor: nwse-resize; }
+body.fxd-cropping .layout-page [class*="resize-handle"], body.fxd-cropping .layout-page [class*="edge-handle"], body.fxd-cropping .fxd-rot, body.fxd-cropping .fxd-rotstem,
+body.fxd-cropping [class*="resize-handle"], body.fxd-cropping [class*="rotate"] { visibility: hidden !important; }
+body.fxd-cropping .image-selection-overlay { display: none !important; }
+/* 각주·미주 바로 고치기 */
+.layout-footnote-area [data-fx-note], .fxd-endnote { cursor: text; }
+.layout-footnote-area [data-fx-note]:hover, .fxd-endnote:hover { background: rgba(26,115,232,.06); }
+.fxd-noteedit { position: fixed; z-index: 60; background: #fff; color: #000; outline: 2px solid #1a73e8; border-radius: 2px; padding: 1px 3px; white-space: pre-wrap; box-sizing: border-box; }
+.fxd-endpage { color: #000; }
+.fxd-endhead { font-size: 12px; color: #5f6368; margin-bottom: 4px; }
+.fxd-endsep { width: 33%; height: 0; border-top: 0.5px solid #000; margin-bottom: 8px; }
+.fxd-endnote { font-size: 13.3px; line-height: 1.35; margin-bottom: 4px; }
+.fxd-endno { font-size: 0.7em; margin-right: 1px; }
+
+/* 큰 문서 속도: 화면 밖에 숨겨 둔 ProseMirror 편집 영역(글자 입력·선택만 받음)의 문단은 그리기·배치를 건너뛴다.
+   커서가 있는 문단은 브라우저가 알아서 그린다(content-visibility:auto). 200쪽에서 글자마다 PrePaint 약 55ms → 6ms
+   글상자(도형 안 글)는 처음 누른 순간 선택이 어긋나므로 빼 둔다 */
+.paged-editor__hidden-pm .ProseMirror > :not(.docx-textbox):not(:has(.docx-textbox, .docx-shape)) { content-visibility: auto; contain-intrinsic-size: auto 20px; }
+
+/* 세로 눈금자는 공용(lib/fxruler.js · app.css .fxr-v) — 라이브러리 것은 숨김 */
+.docx-vertical-ruler { display: none !important; }
+
+/* ===== 어두운 화면(app.css body.fx-dark · fx-dark-paper) =====
+   라이브러리 colorMode="dark" → .ep-root.dark 가 도구 줄·메뉴 변수를 어둡게 하고 쪽(.layout-page)을 뒤집는다(그림·캔버스·SVG 는 되돌림).
+   종이 밝게(fx-dark 인데 fx-dark-paper 아님)면 쪽 뒤집기만 끈다. 인쇄·PDF 는 늘 흰 종이(라이브러리 @media print + docx.js pageSvg) */
+body.fx-dark { --fxd-err: #f28b82; --fxd-link: #6eb9ff; --fxsp-shadow: var(--fx-shadow); }
+/* 라이브러리 dark 는 쪽 바탕을 #ccc 로 두고 뒤집는다, 커서는 쪽 밖 겹침층이라 밝은 색 → 종이 밝게는 흰 바탕·검은 커서로 */
+body.fx-dark:not(.fx-dark-paper) .ep-root.dark, body.fx-dark:not(.fx-dark-paper) .ep-root.dark .ep-root { --doc-page-bg: #fff; --doc-caret: #000; }
+body.fx-dark:not(.fx-dark-paper) .ep-root.dark .layout-page,
+body.fx-dark:not(.fx-dark-paper) .ep-root.dark .layout-page :is(canvas, img, svg, video, [data-no-color-invert]) { filter: none; }
+/* 종이 어둡게일 때 종이 밖에 떠 있는 「종이의 일부」(각주 바로 고치기 칸)도 같이 뒤집는다 */
+body.fx-dark-paper .fxd-noteedit { filter: invert(1) hue-rotate(180deg) contrast(.92); }
+/* 라이브러리 dark 는 화면 색을 자기 회색으로 둔다 → 한장 화면 색(VS Code 테마)과 맞춘다 */
+body.fx-dark .ep-root.dark { --doc-surface: var(--fx-desk); --doc-bg: var(--fx-bar); --doc-card: var(--fx-surface); --doc-border: var(--fx-line); --doc-bg-hover: var(--fx-hover); --doc-text: var(--fx-text); --doc-text-muted: var(--fx-sub); --doc-bg-input: var(--fx-field); }
+/* 밝기·대비를 건 그림은 인라인 filter(url(#fxlum_…) var(--fxd-inv)) 라 위 되돌림 규칙이 안 먹는다 → 변수로 되돌림 */
+body.fx-dark-paper .ep-root.dark .layout-page { --fxd-inv: invert(1) hue-rotate(180deg); }

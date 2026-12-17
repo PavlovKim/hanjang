@@ -1,0 +1,769 @@
+diff --git a/src/document_core/commands/footnote_ops.rs b/src/document_core/commands/footnote_ops.rs
+index 6af2e71..4058f99 100644
+--- a/src/document_core/commands/footnote_ops.rs
++++ b/src/document_core/commands/footnote_ops.rs
+@@ -603,6 +603,127 @@ impl DocumentCore {
+         )))
+     }
+ 
++    /// [FraxGen] 표 칸·글상자 안(경로) 문단에 든 각주/미주의 글을 넣는다.
++    /// `path_json` 은 각주 컨트롤을 가진 문단까지의 경로(`insertFootnoteByPath` 에 준 것과 같음).
++    pub fn insert_text_in_footnote_by_path_native(
++        &mut self,
++        section_idx: usize,
++        parent_para_idx: usize,
++        path_json: &str,
++        control_idx: usize,
++        fn_para_idx: usize,
++        char_offset: usize,
++        text: &str,
++    ) -> Result<String, HwpError> {
++        self.edit_footnote_by_path(section_idx, parent_para_idx, path_json, control_idx, fn_para_idx, |p| {
++            let at = super::text_editing::insert_area_text(p, char_offset, text, None);
++            at + text.chars().count()
++        })
++    }
++
++    /// [FraxGen] 표 칸·글상자 안 각주/미주 글 지우기.
++    pub fn delete_text_in_footnote_by_path_native(
++        &mut self,
++        section_idx: usize,
++        parent_para_idx: usize,
++        path_json: &str,
++        control_idx: usize,
++        fn_para_idx: usize,
++        char_offset: usize,
++        count: usize,
++    ) -> Result<String, HwpError> {
++        self.edit_footnote_by_path(section_idx, parent_para_idx, path_json, control_idx, fn_para_idx, |p| {
++            p.delete_text_at_removing_owned_controls(char_offset, count);
++            char_offset
++        })
++    }
++
++    /// [FraxGen] 표 칸·글상자 안 각주/미주의 문단 글 읽기.
++    pub fn get_footnote_text_by_path_native(
++        &self,
++        section_idx: usize,
++        parent_para_idx: usize,
++        path_json: &str,
++        control_idx: usize,
++    ) -> Result<String, HwpError> {
++        let path = Self::parse_cell_path_json(path_json)?;
++        let owner = self.resolve_paragraph_by_path(section_idx, parent_para_idx, &path)?;
++        let paras = match owner.controls.get(control_idx) {
++            Some(Control::Footnote(f)) => &f.paragraphs,
++            Some(Control::Endnote(e)) => &e.paragraphs,
++            _ => {
++                return Err(HwpError::RenderError(format!(
++                    "컨트롤 {}은 각주/미주가 아닙니다",
++                    control_idx
++                )))
++            }
++        };
++        let texts: Vec<String> = paras.iter().map(|p| p.text.clone()).collect();
++        Ok(serde_json::json!({ "ok": true, "paragraphs": texts }).to_string())
++    }
++
++    fn edit_footnote_by_path(
++        &mut self,
++        section_idx: usize,
++        parent_para_idx: usize,
++        path_json: &str,
++        control_idx: usize,
++        fn_para_idx: usize,
++        edit: impl FnOnce(&mut Paragraph) -> usize,
++    ) -> Result<String, HwpError> {
++        use crate::renderer::hwpunit_to_px;
++        let path = Self::parse_cell_path_json(path_json)?;
++        if section_idx >= self.document.sections.len() {
++            return Err(HwpError::RenderError(format!("구역 인덱스 {} 범위 초과", section_idx)));
++        }
++        let styles = self.resolve_render_styles();
++        let dpi = self.dpi;
++        let available_width = {
++            let page_def = &self.document.sections[section_idx].section_def.page_def;
++            hwpunit_to_px(
++                page_def.width as i32 - page_def.margin_left as i32 - page_def.margin_right as i32,
++                dpi,
++            )
++        };
++        let owner = Self::resolve_cell_paragraph_mut(
++            &mut self.document.sections[section_idx],
++            parent_para_idx,
++            &path,
++        )?;
++        let paras = match owner.controls.get_mut(control_idx) {
++            Some(Control::Footnote(f)) => &mut f.paragraphs,
++            Some(Control::Endnote(e)) => &mut e.paragraphs,
++            _ => {
++                return Err(HwpError::RenderError(format!(
++                    "컨트롤 {}은 각주/미주가 아닙니다",
++                    control_idx
++                )))
++            }
++        };
++        let total = paras.len();
++        let para = paras.get_mut(fn_para_idx).ok_or_else(|| {
++            HwpError::RenderError(format!(
++                "각주 문단 인덱스 {} 범위 초과 (총 {}개)",
++                fn_para_idx, total
++            ))
++        })?;
++        let new_offset = edit(para);
++        let ps = styles.para_styles.get(para.para_shape_id as usize);
++        let width = (available_width
++            - ps.map(|s| s.margin_left).unwrap_or(0.0)
++            - ps.map(|s| s.margin_right).unwrap_or(0.0))
++        .max(0.0);
++        reflow_line_segs(para, ParagraphBox::content_width_px(width, dpi), &styles, dpi);
++        self.document.sections[section_idx].raw_stream = None;
++        self.recompose_paragraph(section_idx, parent_para_idx);
++        self.mark_section_dirty(section_idx);
++        self.paginate_if_needed();
++        Ok(super::super::helpers::json_ok_with(&format!(
++            "\"charOffset\":{}",
++            new_offset
++        )))
++    }
++
+     /// 각주 내 텍스트 삭제
+     pub fn delete_text_in_footnote_native(
+         &mut self,
+diff --git a/src/document_core/commands/object_ops/chart.rs b/src/document_core/commands/object_ops/chart.rs
+index ce278cf..d310102 100644
+--- a/src/document_core/commands/object_ops/chart.rs
++++ b/src/document_core/commands/object_ops/chart.rs
+@@ -1321,6 +1321,61 @@ impl DocumentCore {
+         Ok(self.apply_chart_edits(&chart, edits_json))
+     }
+ 
++    /// [FraxGen] 차트 순번으로 OOXML XML 을 읽는다(① 우선, 없으면 ②).
++    pub fn get_chart_xml_by_index_native(&self, index: usize) -> Result<String, HwpError> {
++        let charts = collect_charts(&self.document);
++        let chart = charts
++            .get(index)
++            .ok_or_else(|| HwpError::RenderError(format!("차트 순번 {} 범위 초과", index + 1)))?;
++        let xml = crate::document_core::queries::chart_extract::zip_chart_xml(&self.document, chart)
++            .or_else(|| {
++                crate::document_core::queries::chart_extract::nested_chart_xml(&self.document, chart)
++            })
++            .ok_or_else(|| HwpError::RenderError("차트 XML 을 읽지 못했습니다".to_string()))?;
++        Ok(String::from_utf8_lossy(&xml).into_owned())
++    }
++
++    /// [FraxGen] 차트 순번으로 OOXML XML 전체를 바꾼다 — 종류·제목·데이터를 한꺼번에.
++    /// ①(zip 파트)이 있으면 ①에, ②(중첩 CFB 의 OOXMLChartContents)는 재포장해 쓴다.
++    pub fn set_chart_xml_by_index_native(&mut self, index: usize, xml: &str, preview: &[u8]) -> Result<String, HwpError> {
++        let charts = collect_charts(&self.document);
++        let chart = charts
++            .get(index)
++            .ok_or_else(|| HwpError::RenderError(format!("차트 순번 {} 범위 초과", index + 1)))?
++            .clone();
++        if scan_chart_values(xml.as_bytes()).is_err() {
++            return Err(HwpError::RenderError("차트 XML 을 읽을 수 없습니다".to_string()));
++        }
++        let mut wrote = Vec::new();
++        if let Some(nested_idx) = chart.nested_copy {
++            let original = self.document.bin_data_content[nested_idx].data.load();
++            let mut repacked = replace_ole_stream(&original, OOXML_STREAM, xml.as_bytes())
++                .map_err(|e| HwpError::RenderError(format!("중첩 CFB 재포장 실패: {e}")))?;
++            // 미리보기(\u{2}OlePres000)도 새 그림으로 — 한컴이 차트 엔진 없이 그릴 때 쓴다
++            if !preview.is_empty() {
++                repacked = crate::serializer::ole_container::upsert_ole_stream(
++                    &repacked,
++                    "\u{2}OlePres000",
++                    preview,
++                )
++                .map_err(|e| HwpError::RenderError(format!("미리보기 재포장 실패: {e}")))?;
++            }
++            if self.hwp5_chart_shares_slot(&chart, nested_idx) {
++                self.move_hwp5_chart_to_own_slot(&chart, nested_idx, repacked);
++            } else {
++                self.document.bin_data_content[nested_idx].data = repacked.into();
++            }
++            wrote.push("nestedCopy");
++        }
++        if let Some(zip_idx) = chart.zip_part {
++            self.document.bin_data_content[zip_idx].data = xml.as_bytes().to_vec().into();
++            wrote.push("zipPart");
++        }
++        self.bump_bin_data_epoch();
++        self.invalidate_page_tree_cache();
++        Ok(serde_json::json!({ "ok": true, "chart": index + 1, "wrote": wrote }).to_string())
++    }
++
+     fn apply_chart_edits(&mut self, chart: &ChartRef, edits_json: &str) -> String {
+         let edits: ChartEdits = match serde_json::from_str(edits_json) {
+             Ok(v) => v,
+diff --git a/src/document_core/commands/object_ops/picture.rs b/src/document_core/commands/object_ops/picture.rs
+index 1b6988f..3eca898 100644
+--- a/src/document_core/commands/object_ops/picture.rs
++++ b/src/document_core/commands/object_ops/picture.rs
+@@ -457,7 +457,7 @@ impl DocumentCore {
+                 // 바깥 여백
+                 "\"outerMarginLeft\":{},\"outerMarginTop\":{},\"outerMarginRight\":{},\"outerMarginBottom\":{},",
+                 // 테두리
+-                "\"borderColor\":{},\"borderWidth\":{},",
++                "\"borderColor\":{},\"borderWidth\":{},\"lineType\":{},",
+                 // 캡션
+                 "\"hasCaption\":{},\"captionDirection\":\"{}\",\"captionVertAlign\":\"{}\",",
+                 "\"captionWidth\":{},\"captionSpacing\":{},\"captionMaxWidth\":{},\"captionIncludeMargin\":{}{}}}"
+@@ -484,7 +484,7 @@ impl DocumentCore {
+             // 바깥 여백
+             c.margin.left, c.margin.top, c.margin.right, c.margin.bottom,
+             // 테두리
+-            pic.border_color, pic.border_width,
++            pic.border_color, pic.border_width, pic.border_attr.attr & 0x3F,
+             // 캡션
+             pic.caption.is_some(),
+             pic.caption.as_ref().map_or("Bottom", |cap| match cap.direction {
+@@ -1239,6 +1239,10 @@ impl DocumentCore {
+         if let Some(v) = json_i32(props_json, "borderWidth") {
+             pic.border_width = v;
+         }
++        // [FraxGen] 테두리 선 종류(표 87 bit 0~5: 0 없음, 1 실선, 2 긴 파선, 3 점선 …)
++        if let Some(v) = json_i32(props_json, "lineType") {
++            pic.border_attr.attr = (pic.border_attr.attr & !0x3F) | (v as u32 & 0x3F);
++        }
+ 
+         // description
+         if let Some(v) = json_str(props_json, "description") {
+@@ -1540,6 +1544,131 @@ impl DocumentCore {
+         )
+     }
+ 
++    /// [FraxGen] 자리 표시 그림을 한컴 차트 OLE(`OOXMLChartContents` 를 든 CFB)로 바꾼다.
++    ///
++    /// HWP5 문서에서 새 차트를 진짜 차트 개체로 넣는 길 — 그림의 위치·크기·배치 속성을
++    /// 그대로 OLE 개체로 옮기고, CFB 는 Storage BinData(`BIN000N.OLE`)로 등록한다.
++    /// 쓸모없어진 그림 BinData 는 HWP 저장의 참조 없는 항목 정리가 뺀다.
++    pub fn convert_picture_to_chart_ole_native(
++        &mut self,
++        section_idx: usize,
++        parent_para_idx: usize,
++        cell_path: &[(usize, usize, usize)],
++        control_idx: usize,
++        cfb: &[u8],
++    ) -> Result<String, HwpError> {
++        const CFB_MAGIC: [u8; 4] = [0xD0, 0xCF, 0x11, 0xE0];
++        let body: &[u8] = if cfb.len() >= 12 && cfb[..4] != CFB_MAGIC && cfb[4..8] == CFB_MAGIC {
++            &cfb[4..]
++        } else {
++            cfb
++        };
++        if !body.starts_with(&CFB_MAGIC)
++            || !crate::parser::ole_container::parse_ole_container(body)
++                .is_some_and(|c| c.has_ooxml_chart())
++        {
++            return Err(HwpError::RenderError(
++                "OOXMLChartContents 를 든 CFB 가 아닙니다".to_string(),
++            ));
++        }
++        // 대상 확인(문서 무변형)
++        let pic = {
++            let para = if cell_path.is_empty() {
++                self.document
++                    .sections
++                    .get(section_idx)
++                    .and_then(|s| s.paragraphs.get(parent_para_idx))
++                    .ok_or_else(|| HwpError::RenderError("문단 범위 초과".to_string()))?
++            } else {
++                self.resolve_paragraph_by_path(section_idx, parent_para_idx, cell_path)?
++            };
++            match para.controls.get(control_idx) {
++                Some(Control::Picture(p)) => p.as_ref().clone(),
++                _ => {
++                    return Err(HwpError::RenderError(
++                        "지정된 컨트롤이 그림이 아닙니다".to_string(),
++                    ))
++                }
++            }
++        };
++
++        use crate::model::bin_data::{
++            BinData, BinDataBytes, BinDataCompression, BinDataContent, BinDataStatus,
++            BinDataType,
++        };
++        let position_id = self.document.bin_data_content.len() as u16 + 1;
++        let storage_id = self.document.next_bin_data_storage_id();
++        self.document.bin_data_content.push(BinDataContent {
++            id: storage_id,
++            data: BinDataBytes::from_shared(std::sync::Arc::<[u8]>::from(body)),
++            extension: "OLE".to_string(),
++        });
++        // 한컴 차트 실물과 같은 attr=2(Storage, 기본 압축)
++        self.document.doc_info.bin_data_list.push(BinData {
++            raw_data: None,
++            attr: 0x0002,
++            data_type: BinDataType::Storage,
++            compression: BinDataCompression::Default,
++            status: BinDataStatus::NotAccessed,
++            abs_path: None,
++            rel_path: None,
++            storage_id,
++            extension: Some("OLE".to_string()),
++        });
++        self.document.doc_info.raw_stream = None;
++
++        let mut ole = crate::model::shape::OleShape::default();
++        ole.common = pic.common.clone();
++        // 한컴 새 차트와 같이 글자처럼 취급(문단 안, 위아래 배치)
++        {
++            use crate::model::shape::{HorzRelTo, TextWrap, VertRelTo};
++            let c = &mut ole.common;
++            c.treat_as_char = true;
++            c.vert_rel_to = VertRelTo::Para;
++            c.horz_rel_to = HorzRelTo::Para;
++            c.vertical_offset = 0;
++            c.horizontal_offset = 0;
++            c.text_wrap = TextWrap::TopAndBottom;
++            c.description = String::new();
++            crate::serializer::control::sync_anchor_bits(c);
++            crate::serializer::control::sync_text_wrap_bits(c);
++        }
++        ole.drawing.shape_attr = pic.shape_attr.clone();
++        ole.drawing.shape_attr.ctrl_id = crate::parser::tags::SHAPE_OLE_ID;
++        ole.extent_x = pic.common.width as i32;
++        ole.extent_y = pic.common.height as i32;
++        ole.bin_data_id = position_id as u32;
++        ole.drawing_aspect = crate::model::shape::OleDrawingAspect::Content;
++
++        {
++            let section = self.document.sections.get_mut(section_idx).ok_or_else(|| {
++                HwpError::RenderError(format!("구역 인덱스 {} 범위 초과", section_idx))
++            })?;
++            let para = if cell_path.is_empty() {
++                &mut section.paragraphs[parent_para_idx]
++            } else {
++                Self::resolve_cell_paragraph_mut(section, parent_para_idx, cell_path)?
++            };
++            para.controls[control_idx] =
++                Control::Shape(Box::new(ShapeObject::Ole(Box::new(ole))));
++        }
++        let section = &mut self.document.sections[section_idx];
++        section.raw_stream = None;
++        if let Some(first) = cell_path.first() {
++            self.mark_cell_control_dirty(section_idx, parent_para_idx, first.0);
++        }
++        self.mark_section_dirty(section_idx);
++        self.recompose_section(section_idx);
++        self.paginate_if_needed();
++        self.invalidate_page_tree_cache();
++        self.event_log.push(DocumentEvent::PictureResized {
++            section: section_idx,
++            para: parent_para_idx,
++            ctrl: control_idx,
++        });
++        Ok(format!("{{\"ok\":true,\"binDataId\":{}}}", position_id))
++    }
++
+     /// [Task #2230] 기존 Picture 컨트롤에 이미지를 지정한다 — 그림 미지정
+     /// placeholder(bin 참조 실패 + 외부 경로 없음)의 편집 뷰 그림 삽입.
+     ///
+diff --git a/src/document_core/commands/object_ops/props_check.rs b/src/document_core/commands/object_ops/props_check.rs
+index 39dacd7..6cada48 100644
+--- a/src/document_core/commands/object_ops/props_check.rs
++++ b/src/document_core/commands/object_ops/props_check.rs
+@@ -98,6 +98,7 @@ pub(crate) const PICTURE_PROPS: &[PropSpec] = &[
+     prop("outerMarginBottom", I16),
+     prop("borderColor", U32),
+     prop("borderWidth", I32),
++    prop("lineType", BITS6),
+     prop("description", PropKind::Str),
+     prop("hasCaption", PropKind::Bool),
+     caption_prop("captionDirection", PropKind::Enum(CAPTION_DIRECTION)),
+diff --git a/src/document_core/commands/text_editing.rs b/src/document_core/commands/text_editing.rs
+index 636dc79..ca9c316 100644
+--- a/src/document_core/commands/text_editing.rs
++++ b/src/document_core/commands/text_editing.rs
+@@ -5049,6 +5049,56 @@ impl DocumentCore {
+         Ok("{\"ok\":true}".to_string())
+     }
+ 
++    /// [FraxGen] 구역 다단 구분선(종류·굵기·색) 설정. 단 정의가 없으면 1단 정의를 만든다.
++    pub fn set_column_separator_native(
++        &mut self,
++        section_idx: usize,
++        line_type: u8,
++        width: u8,
++        color: u32,
++    ) -> Result<String, HwpError> {
++        use crate::model::page::ColumnDirection;
++        if section_idx >= self.document.sections.len() {
++            return Err(HwpError::RenderError(format!(
++                "구역 인덱스 {} 범위 초과",
++                section_idx
++            )));
++        }
++        let mut found = false;
++        for para in self.document.sections[section_idx].paragraphs.iter_mut() {
++            for ctrl in para.controls.iter_mut() {
++                if let Control::ColumnDef(ref mut cd) = ctrl {
++                    cd.separator_type = line_type;
++                    cd.separator_width = width;
++                    cd.separator_color = color;
++                    cd.raw_attr = 0;
++                    found = true;
++                    break;
++                }
++            }
++            if found {
++                break;
++            }
++        }
++        if !found {
++            let cd = ColumnDef {
++                column_count: 1,
++                same_width: true,
++                direction: ColumnDirection::LeftToRight,
++                separator_type: line_type,
++                separator_width: width,
++                separator_color: color,
++                ..Default::default()
++            };
++            if let Some(p) = self.document.sections[section_idx].paragraphs.first_mut() {
++                p.controls.push(Control::ColumnDef(cd));
++            }
++        }
++        self.document.sections[section_idx].raw_stream = None;
++        self.rebuild_section(section_idx);
++        Ok("{\"ok\":true}".to_string())
++    }
++
+     /// 문단 병합 (네이티브 에러 타입)
+     pub fn merge_paragraph_native(
+         &mut self,
+diff --git a/src/document_core/converters/hwpx_to_hwp.rs b/src/document_core/converters/hwpx_to_hwp.rs
+index 9a634cf..84f8d96 100644
+--- a/src/document_core/converters/hwpx_to_hwp.rs
++++ b/src/document_core/converters/hwpx_to_hwp.rs
+@@ -442,10 +442,41 @@ fn for_each_ole_mut(doc: &mut Document, f: &mut dyn FnMut(&mut OleShape)) {
+ /// `{4C3DA137-DC90-47B9-9BED-59DAE352A280}` 를 하드코딩해야 하고, `OOXMLChartContents`
+ /// 하나만 든 CFB 를 한컴이 받아들이는지는 미검증이다(#4055 는 기존 CFB 를 수정했을 뿐
+ /// 새로 만들지 않았다). 실물 변종이 관측되면 그때 채운다.
++/// [FraxGen] 대체 OLE 가 없는 HWPX 차트를 HWP5 로 옮길 때 쓰는 표식(상위 비트 + 원래 차트 id).
++const FX_PENDING_CHART_OLE: u32 = 0x8000_0000;
++/// 한컴 차트 OLE 실물(차트 코퍼스 56건)의 루트 CLSID {4C3DA137-DC90-47B9-9BED-59DAE352A280}.
++pub(crate) const HANCOM_CHART_CLSID: [u8; 16] = [
++    0x37, 0xa1, 0x3d, 0x4c, 0x90, 0xdc, 0xb9, 0x47, 0x9b, 0xed, 0x59, 0xda, 0xe3, 0x52, 0xa2, 0x80,
++];
++
+ fn fold_hwpx_chart_ole_for_hwp(doc: &mut Document, report: &mut AdapterReport) {
+     let mut folded = 0u32;
+     let mut orphaned = 0u32;
+ 
++    // [FraxGen] fallback 이 없는 차트는 Chart/chartN.xml 을 `OOXMLChartContents` 하나로 싼
++    // 중첩 CFB(루트 CLSID = 한컴 차트)를 새로 만들어 OLE 로 옮긴다. 먼저 XML 을 모아 둔다.
++    let mut pending_xml: std::collections::BTreeMap<u32, Vec<u8>> = Default::default();
++    {
++        let mut ids = Vec::new();
++        for_each_ole_mut(doc, &mut |ole: &mut OleShape| {
++            if ole.chart_id_ref.is_some() && ole.chart_switch_fallback.is_none() {
++                ids.push(ole.bin_data_id);
++            }
++        });
++        let contents = &doc.bin_data_content;
++        for id in ids {
++            if let Some(c) = contents
++                .iter()
++                .find(|c| u32::from(c.id) == id && c.extension == OOXML_CHART_EXTENSION)
++            {
++                let xml = c.data.load();
++                if !xml.is_empty() {
++                    pending_xml.insert(id, xml.to_vec());
++                }
++            }
++        }
++    }
++
+     for_each_ole_mut(doc, &mut |ole: &mut OleShape| {
+         if ole.chart_id_ref.is_none() {
+             return;
+@@ -475,6 +506,11 @@ fn fold_hwpx_chart_ole_for_hwp(doc: &mut Document, report: &mut AdapterReport) {
+                 );
+                 folded += 1;
+             }
++            None if pending_xml.contains_key(&ole.bin_data_id) => {
++                ole.bin_data_id |= FX_PENDING_CHART_OLE;
++                ole.chart_id_ref = None;
++                folded += 1;
++            }
+             None => {
+                 ole.bin_data_id = 0;
+                 ole.chart_id_ref = None;
+@@ -491,6 +527,31 @@ fn fold_hwpx_chart_ole_for_hwp(doc: &mut Document, report: &mut AdapterReport) {
+         .retain(|content| content.extension != OOXML_CHART_EXTENSION);
+     let removed = (before - doc.bin_data_content.len()) as u32;
+ 
++    // [FraxGen] 차트 XML 항목을 뺀 **뒤에** 새 OLE 를 등록한다(BinData 는 위치 번호로 찾는다).
++    if !pending_xml.is_empty() {
++        let mut new_ids: std::collections::BTreeMap<u32, u32> = Default::default();
++        for (old, xml) in &pending_xml {
++            match crate::serializer::mini_cfb::build_cfb_with_root_clsid(
++                &[("OOXMLChartContents", xml.as_slice())],
++                HANCOM_CHART_CLSID,
++            ) {
++                Ok(cfb) => {
++                    let pos = crate::model::bin_data::register_storage_ole_bin_data(doc, cfb);
++                    new_ids.insert(*old, u32::from(pos));
++                }
++                Err(e) => eprintln!("경고: 차트 CFB 만들기 실패: {e}"),
++            }
++        }
++        for_each_ole_mut(doc, &mut |ole: &mut OleShape| {
++            if ole.bin_data_id & FX_PENDING_CHART_OLE != 0 {
++                ole.bin_data_id = new_ids
++                    .get(&(ole.bin_data_id & !FX_PENDING_CHART_OLE))
++                    .copied()
++                    .unwrap_or(0);
++            }
++        });
++    }
++
+     if orphaned > 0 {
+         eprintln!(
+             "경고: fallback OLE 가 없는 HWPX 차트 {orphaned}개는 HWP5 로 옮기지 못해 \
+diff --git a/src/model/bin_data.rs b/src/model/bin_data.rs
+index 01a7716..025651d 100644
+--- a/src/model/bin_data.rs
++++ b/src/model/bin_data.rs
+@@ -395,6 +395,34 @@ pub(crate) fn content_index(contents: &[BinDataContent], id: u16) -> Option<usiz
+     }
+ }
+ 
++/// [FraxGen] OLE 중첩 CFB 를 Storage BinData(`BIN000N.OLE`, 한컴 차트 실물과 같은 attr=2)로
++/// 등록하고 위치 번호를 돌려준다.
++pub(crate) fn register_storage_ole_bin_data(
++    document: &mut super::document::Document,
++    cfb: impl Into<std::sync::Arc<[u8]>>,
++) -> u16 {
++    let position_id = document.bin_data_content.len() as u16 + 1;
++    let storage_id = document.next_bin_data_storage_id();
++    document.bin_data_content.push(BinDataContent {
++        id: storage_id,
++        data: BinDataBytes::from_shared(cfb),
++        extension: "OLE".to_string(),
++    });
++    document.doc_info.bin_data_list.push(BinData {
++        raw_data: None,
++        attr: 0x0002,
++        data_type: BinDataType::Storage,
++        compression: BinDataCompression::Default,
++        status: BinDataStatus::NotAccessed,
++        abs_path: None,
++        rel_path: None,
++        storage_id,
++        extension: Some("OLE".to_string()),
++    });
++    document.doc_info.raw_stream = None;
++    position_id
++}
++
+ /// Register embedded bytes using the shared content-position/storage-id contract.
+ /// Callers that accept external batches must validate counts before registration.
+ pub(crate) fn register_embedded_bin_data(
+diff --git a/src/serializer/ole_container.rs b/src/serializer/ole_container.rs
+index 470dd23..a674f48 100644
+--- a/src/serializer/ole_container.rs
++++ b/src/serializer/ole_container.rs
+@@ -85,6 +85,31 @@ pub fn replace_ole_stream(
+     build_cfb_with_root_clsid(&refs, clsid).map_err(OleRepackError::Rebuild)
+ }
+ 
++/// [FraxGen] 스트림을 바꾸거나, 없으면 더한다. 루트 CLSID 는 원본 그대로다.
++pub fn upsert_ole_stream(
++    original: &[u8],
++    stream_name: &str,
++    new_bytes: &[u8],
++) -> Result<Vec<u8>, OleRepackError> {
++    let mut streams = all_ole_streams(original).ok_or(OleRepackError::NotACompoundFile)?;
++    let target = normalized(stream_name);
++    match streams.iter_mut().find(|(path, _)| normalized(path) == target) {
++        Some(slot) => {
++            if slot.1 == new_bytes {
++                return Ok(original.to_vec());
++            }
++            slot.1 = new_bytes.to_vec();
++        }
++        None => streams.push((target.to_string(), new_bytes.to_vec())),
++    }
++    let clsid = ole_root_clsid(original).ok_or(OleRepackError::RootClsidUnreadable)?;
++    let refs: Vec<(&str, &[u8])> = streams
++        .iter()
++        .map(|(name, data)| (name.as_str(), data.as_slice()))
++        .collect();
++    build_cfb_with_root_clsid(&refs, clsid).map_err(OleRepackError::Rebuild)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+diff --git a/src/wasm_api.rs b/src/wasm_api.rs
+index eaf4689..5de1b56 100644
+--- a/src/wasm_api.rs
++++ b/src/wasm_api.rs
+@@ -1963,11 +1963,28 @@ impl HwpDocument {
+             crate::model::page::ColumnType::Parallel => 2,
+         };
+         Ok(format!(
+-            "{{\"columnCount\":{},\"columnType\":{},\"sameWidth\":{},\"spacing\":{}}}",
++            "{{\"columnCount\":{},\"columnType\":{},\"sameWidth\":{},\"spacing\":{},\"separatorType\":{},\"separatorWidth\":{},\"separatorColor\":{}}}",
+             col_def.column_count, col_type, col_def.same_width, col_def.spacing,
++            col_def.separator_type, col_def.separator_width, col_def.separator_color,
+         ))
+     }
+ 
++    /// [FraxGen] 구역 다단의 단 구분선을 바꾼다.
++    /// line_type: 0=없음, 1=실선, 2=긴 파선, 3=점선, 4=일점쇄선, 5=이점쇄선, 6=긴 파선 … (HWP 선 종류)
++    /// width: HWP 선 굵기 단계(0=0.1mm … 7=0.5mm …), color: 0x00BBGGRR
++    #[wasm_bindgen(js_name = setColumnSeparator)]
++    pub fn set_column_separator(
++        &mut self,
++        section_idx: u32,
++        line_type: u32,
++        width: u32,
++        color: u32,
++    ) -> Result<String, JsValue> {
++        self.core
++            .set_column_separator_native(section_idx as usize, line_type as u8, width as u8, color)
++            .map_err(|e| e.into())
++    }
++
+     /// 문서 정보를 JSON 문자열로 반환한다.
+     #[wasm_bindgen(js_name = getDocumentInfo)]
+     pub fn get_document_info(&self) -> String {
+@@ -5284,6 +5301,33 @@ impl HwpDocument {
+         .map_err(|e| e.into())
+     }
+ 
++    /// [FraxGen] 자리 표시 그림을 한컴 차트 OLE 로 바꾼다(HWP5 새 차트).
++    /// `cfb` 는 `OOXMLChartContents` 를 든 CFB(앞 4바이트 길이 있어도 됨).
++    #[wasm_bindgen(js_name = convertPictureToChartOle)]
++    pub fn convert_picture_to_chart_ole(
++        &mut self,
++        section_idx: u32,
++        parent_para_idx: u32,
++        cell_path_json: &str,
++        control_idx: u32,
++        cfb: &[u8],
++    ) -> Result<String, JsValue> {
++        let cell_path: Vec<(usize, usize, usize)> =
++            if cell_path_json.is_empty() || cell_path_json == "[]" {
++                Vec::new()
++            } else {
++                DocumentCore::parse_cell_path(cell_path_json).map_err(JsValue::from)?
++            };
++        self.convert_picture_to_chart_ole_native(
++            section_idx as usize,
++            parent_para_idx as usize,
++            &cell_path,
++            control_idx as usize,
++            cfb,
++        )
++        .map_err(JsValue::from)
++    }
++
+     /// [Task #2230] 기존 Picture 컨트롤에 이미지를 지정한다 — 그림 미지정
+     /// placeholder(missing image 컨트롤)의 편집 뷰 그림 삽입.
+     ///
+@@ -5655,6 +5699,26 @@ impl HwpDocument {
+         .map_err(|e| e.into())
+     }
+ 
++    /// [FraxGen] 문단 서식 캐시 켜고 끄기(대조 시험용, 기본 켬).
++    #[wasm_bindgen(js_name = setFormatCacheEnabled)]
++    pub fn set_format_cache_enabled(on: bool) {
++        crate::renderer::typeset::FX_FORMAT_CACHE_OFF
++            .store(!on, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    /// [FraxGen] 차트 순번으로 OOXML 차트 XML 을 읽는다.
++    #[wasm_bindgen(js_name = getChartXmlByIndex)]
++    pub fn get_chart_xml_by_index(&self, index: u32) -> Result<String, JsValue> {
++        self.get_chart_xml_by_index_native(index as usize).map_err(JsValue::from)
++    }
++
++    /// [FraxGen] 차트 순번으로 OOXML 차트 XML 전체를 바꾼다(종류·제목·데이터).
++    #[wasm_bindgen(js_name = setChartXmlByIndex)]
++    /// `preview` 는 OlePres000 스트림 바이트(비우면 그대로 둠).
++    pub fn set_chart_xml_by_index(&mut self, index: u32, xml: &str, preview: &[u8]) -> Result<String, JsValue> {
++        self.set_chart_xml_by_index_native(index as usize, xml, preview).map_err(JsValue::from)
++    }
++
+     /// [#4694] 문서 순번(0-based)으로 차트 데이터를 바꾼다 — 정본 주소.
+     #[wasm_bindgen(js_name = setChartDataByIndex)]
+     pub fn set_chart_data_by_index(
+@@ -6504,6 +6568,72 @@ impl HwpDocument {
+         .map_err(|e| e.into())
+     }
+ 
++    /// [FraxGen] 표 칸·글상자 안 문단의 각주/미주에 글을 넣는다. path_json 은 그 문단까지의 경로.
++    #[wasm_bindgen(js_name = insertTextInFootnoteByPath)]
++    pub fn insert_text_in_footnote_by_path(
++        &mut self,
++        section_idx: u32,
++        parent_para_idx: u32,
++        path_json: &str,
++        control_idx: u32,
++        fn_para_idx: u32,
++        char_offset: u32,
++        text: &str,
++    ) -> Result<String, JsValue> {
++        self.insert_text_in_footnote_by_path_native(
++            section_idx as usize,
++            parent_para_idx as usize,
++            path_json,
++            control_idx as usize,
++            fn_para_idx as usize,
++            char_offset as usize,
++            text,
++        )
++        .map_err(|e| e.into())
++    }
++
++    /// [FraxGen] 표 칸·글상자 안 각주/미주 글을 지운다.
++    #[wasm_bindgen(js_name = deleteTextInFootnoteByPath)]
++    pub fn delete_text_in_footnote_by_path(
++        &mut self,
++        section_idx: u32,
++        parent_para_idx: u32,
++        path_json: &str,
++        control_idx: u32,
++        fn_para_idx: u32,
++        char_offset: u32,
++        count: u32,
++    ) -> Result<String, JsValue> {
++        self.delete_text_in_footnote_by_path_native(
++            section_idx as usize,
++            parent_para_idx as usize,
++            path_json,
++            control_idx as usize,
++            fn_para_idx as usize,
++            char_offset as usize,
++            count as usize,
++        )
++        .map_err(|e| e.into())
++    }
++
++    /// [FraxGen] 표 칸·글상자 안 각주/미주 글(문단 목록) 읽기.
++    #[wasm_bindgen(js_name = getFootnoteTextByPath)]
++    pub fn get_footnote_text_by_path(
++        &self,
++        section_idx: u32,
++        parent_para_idx: u32,
++        path_json: &str,
++        control_idx: u32,
++    ) -> Result<String, JsValue> {
++        self.get_footnote_text_by_path_native(
++            section_idx as usize,
++            parent_para_idx as usize,
++            path_json,
++            control_idx as usize,
++        )
++        .map_err(|e| e.into())
++    }
++
+     /// 각주 내 텍스트를 삭제한다.
+     #[wasm_bindgen(js_name = deleteTextInFootnote)]
+     pub fn delete_text_in_footnote(

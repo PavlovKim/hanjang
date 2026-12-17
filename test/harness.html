@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="/ext/media/app.css">
+<script>
+// VS Code 웹뷰 흉내 — 확장과 주고받는 메시지를 window.__msgs 에 모은다
+window.__msgs = [];
+window.acquireVsCodeApi = () => ({ postMessage(m) { window.__msgs.push(m); window.__onMsg && window.__onMsg(m); }, setState() {}, getState() {} });
+window.__onMsg = (m) => {
+  if (m.type === "ready") {
+    const q = new URLSearchParams(location.search), f = q.get("f"), ext = f.split(".").pop().toLowerCase();
+    window.postMessage({ type: "load", ext, name: f.split("/").pop(), src: "/test/samples/" + f, media: "/ext/media", bytes: null, mdWidths: null, viewOnly: q.has("view"), theme: { dark: q.has("dark"), vsDark: q.has("dark"), paper: q.get("paper") !== "0" } }, "*");
+  }
+};
+</script></head>
+<body><div id="top"><div id="tools"></div><span id="status"></span></div><div id="banner" hidden></div><div id="view"></div>
+<script>
+// ?dark=1 이면 VS Code 「Dark Modern」 테마의 웹뷰처럼 색 변수와 body 클래스를 넣는다
+if (new URLSearchParams(location.search).has("dark")) {
+  document.body.classList.add("vscode-dark");
+  const v = { "editor-background": "#1f1f1f", "editor-foreground": "#cccccc", foreground: "#cccccc", "descriptionForeground": "#9d9d9d", "editorWidget-background": "#202020", "editorWidget-border": "#313131",
+    "panel-border": "#2b2b2b", "widget-border": "#313131", "menu-background": "#1f1f1f", "menu-foreground": "#cccccc", "menu-border": "#454545", "input-background": "#313131", "input-foreground": "#cccccc", "input-border": "#3c3c3c",
+    "toolbar-hoverBackground": "rgba(90,93,94,.31)", "list-hoverBackground": "#2a2d2e", "list-activeSelectionBackground": "#04395e", "list-inactiveSelectionBackground": "#37373d", "focusBorder": "#0078d4",
+    "button-background": "#0078d4", "button-foreground": "#ffffff", "sideBar-background": "#181818", "textLink-foreground": "#4daafc", "textCodeBlock-background": "#2b2b2b", "textPreformat-foreground": "#d0d0d0",
+    "textBlockQuote-background": "#2b2b2b", "textBlockQuote-border": "#616161", "editor-selectionBackground": "#264f78", "errorForeground": "#f85149", "inputOption-activeBackground": "rgba(36,137,219,.51)", "inputOption-activeForeground": "#ffffff",
+    "font-family": "system-ui, sans-serif", "editor-font-family": "monospace" };
+  for (const k in v) document.documentElement.style.setProperty("--vscode-" + k, v[k]);
+}
+</script>
+<script src="/ext/media/app.js"></script></body></html>

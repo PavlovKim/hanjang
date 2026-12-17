@@ -1,0 +1,15 @@
+diff --git a/src/document_core/queries/field_query.rs b/src/document_core/queries/field_query.rs
+index 5ab907f..f79020f 100644
+--- a/src/document_core/queries/field_query.rs
++++ b/src/document_core/queries/field_query.rs
+@@ -2700,8 +2700,8 @@ pub(crate) fn raw_slot_gaps(para: &Paragraph) -> Result<Vec<(u32, u32)>, HwpErro
+                 Control::Hyperlink(_)
+                     | Control::AutoNumber(_)
+                     | Control::NewNumber(_)
+-                    | Control::Ruby(_)
+-                    | Control::CharOverlap(_)
++                    // [FraxGen] 글자 겹치기(0x17)·덧말은 각주처럼 8유닛 슬롯 하나만 차지하고
++                    // 문단 글자(text)에 자리표 글자를 두지 않는다 — 막을 까닭이 없다(메모·누름틀 넣기 허용).
+                     | Control::Unknown(_)
+             )
+         })

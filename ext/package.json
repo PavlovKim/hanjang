@@ -1,0 +1,474 @@
+{
+  "name": "hanjang-editor",
+  "displayName": "한장 에디터 Hanjang — HWP·DOCX·XLSX·PPTX·PDF",
+  "description": "HWP·HWPX(한글), DOCX, XLSX, PPTX, PDF, 옛 DOC·PPT, ODT·ODP·ODS, CSV, Markdown 을 VS Code 안에서 인터넷 없이 보고 편집합니다. 다크 모드 지원. Offline editor for Hangul (HWP/HWPX), Word, Excel, PowerPoint and OpenDocument files, legacy DOC/PPT included — dark mode, also over Remote-SSH.",
+  "version": "1.0.3",
+  "publisher": "PavKim",
+  "license": "MIT",
+  "icon": "media/brand/icon.png",
+  "galleryBanner": {
+    "color": "#1e3a5f",
+    "theme": "dark"
+  },
+  "sponsor": {
+    "url": "https://ko-fi.com/pavlovkim"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PavlovKim/hanjang"
+  },
+  "homepage": "https://github.com/PavlovKim/hanjang#readme",
+  "bugs": {
+    "url": "https://github.com/PavlovKim/hanjang/issues"
+  },
+  "keywords": [
+    "hwp",
+    "hwpx",
+    "hangul",
+    "한글",
+    "docx",
+    "xlsx",
+    "pptx",
+    "pdf",
+    "word",
+    "excel",
+    "powerpoint",
+    "office",
+    "document editor",
+    "spreadsheet",
+    "offline",
+    "remote-ssh",
+    "korean",
+    "markdown",
+    "dark mode",
+    "doc",
+    "odt",
+    "odp",
+    "opendocument",
+    "libreoffice",
+    "hwt"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "main": "./extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "iconThemes": [
+      {
+        "id": "hanjang-icons",
+        "label": "한장 아이콘",
+        "path": "./media/icontheme/fraxgen-icons.json"
+      }
+    ],
+    "languages": [
+      {
+        "id": "hanjang-hwp",
+        "aliases": [
+          "한글 문서 (hwp)"
+        ],
+        "extensions": [
+          ".hwp"
+        ],
+        "icon": {
+          "light": "./media/icontheme/fx/hwp.svg",
+          "dark": "./media/icontheme/fx/hwp.svg"
+        }
+      },
+      {
+        "id": "hanjang-hwpx",
+        "aliases": [
+          "한글 문서 (hwpx)"
+        ],
+        "extensions": [
+          ".hwpx"
+        ],
+        "icon": {
+          "light": "./media/icontheme/fx/hwpx.svg",
+          "dark": "./media/icontheme/fx/hwpx.svg"
+        }
+      },
+      {
+        "id": "hanjang-ppt",
+        "aliases": [
+          "PowerPoint (ppt)"
+        ],
+        "extensions": [
+          ".ppt"
+        ],
+        "icon": {
+          "light": "./media/icontheme/fx/ppt.svg",
+          "dark": "./media/icontheme/fx/ppt.svg"
+        }
+      },
+      {
+        "id": "hanjang-pptx",
+        "aliases": [
+          "PowerPoint (pptx)"
+        ],
+        "extensions": [
+          ".pptx"
+        ],
+        "icon": {
+          "light": "./media/icontheme/fx/pptx.svg",
+          "dark": "./media/icontheme/fx/pptx.svg"
+        }
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "hanjang.editor",
+        "displayName": "한장 에디터",
+        "selector": [
+          {
+            "filenamePattern": "*.html"
+          },
+          {
+            "filenamePattern": "*.htm"
+          },
+          {
+            "filenamePattern": "*.pdf"
+          },
+          {
+            "filenamePattern": "*.docx"
+          },
+          {
+            "filenamePattern": "*.pptx"
+          },
+          {
+            "filenamePattern": "*.ppt"
+          },
+          {
+            "filenamePattern": "*.hwp"
+          },
+          {
+            "filenamePattern": "*.hwpx"
+          },
+          {
+            "filenamePattern": "*.xlsx"
+          },
+          {
+            "filenamePattern": "*.xlsm"
+          },
+          {
+            "filenamePattern": "*.xls"
+          },
+          {
+            "filenamePattern": "*.csv"
+          },
+          {
+            "filenamePattern": "*.zip"
+          },
+          {
+            "filenamePattern": "*.md"
+          },
+          {
+            "filenamePattern": "*.markdown"
+          },
+          {
+            "filenamePattern": "*.hwt"
+          },
+          {
+            "filenamePattern": "*.docm"
+          },
+          {
+            "filenamePattern": "*.dotx"
+          },
+          {
+            "filenamePattern": "*.dotm"
+          },
+          {
+            "filenamePattern": "*.doc"
+          },
+          {
+            "filenamePattern": "*.odt"
+          },
+          {
+            "filenamePattern": "*.xltx"
+          },
+          {
+            "filenamePattern": "*.xltm"
+          },
+          {
+            "filenamePattern": "*.ods"
+          },
+          {
+            "filenamePattern": "*.tsv"
+          },
+          {
+            "filenamePattern": "*.pptm"
+          },
+          {
+            "filenamePattern": "*.potx"
+          },
+          {
+            "filenamePattern": "*.potm"
+          },
+          {
+            "filenamePattern": "*.ppsx"
+          },
+          {
+            "filenamePattern": "*.ppsm"
+          },
+          {
+            "filenamePattern": "*.odp"
+          },
+          {
+            "filenamePattern": "*.dot"
+          },
+          {
+            "filenamePattern": "*.ott"
+          },
+          {
+            "filenamePattern": "*.fodt"
+          },
+          {
+            "filenamePattern": "*.pot"
+          },
+          {
+            "filenamePattern": "*.pps"
+          },
+          {
+            "filenamePattern": "*.otp"
+          },
+          {
+            "filenamePattern": "*.fodp"
+          },
+          {
+            "filenamePattern": "*.ots"
+          },
+          {
+            "filenamePattern": "*.fods"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "hanjang.openAsText",
+        "title": "코드로 열기",
+        "category": "한장"
+      },
+      {
+        "command": "hanjang.newDocument",
+        "title": "새 문서 만들기 (워드·엑셀·파워포인트·한글)",
+        "category": "한장"
+      },
+      {
+        "command": "hanjang.openFile",
+        "title": "문서 열기…",
+        "category": "한장",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "hanjang.clearRecent",
+        "title": "최근 목록 비우기",
+        "category": "한장",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "hanjang.removeRecent",
+        "title": "목록에서 빼기",
+        "category": "한장",
+        "icon": "$(close)"
+      },
+      {
+        "command": "hanjang.refreshFiles",
+        "title": "새로 고침",
+        "category": "한장",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "hanjang.openItem",
+        "title": "열기",
+        "category": "한장"
+      },
+      {
+        "command": "hanjang.ai.setup",
+        "title": "AI 연결…",
+        "category": "한장",
+        "icon": "$(add)"
+      },
+      {
+        "command": "hanjang.ai.pickModel",
+        "title": "AI 모델 고르기",
+        "category": "한장",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "hanjang.ai.disconnect",
+        "title": "연결 끊기",
+        "category": "한장",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "hanjang.ai.refresh",
+        "title": "새로 고침",
+        "category": "한장",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "hanjang.aiMake",
+        "title": "AI로 만들기…",
+        "category": "한장",
+        "icon": "$(sparkle)"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "hanjang.openAsText",
+          "when": "activeCustomEditorId == hanjang.editor && resourceExtname =~ /^\\.(html?|csv|md|markdown)$/",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "hanjang.newDocument",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation@9"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "hanjang.openFile",
+          "when": "view == hanjang.new",
+          "group": "navigation"
+        },
+        {
+          "command": "hanjang.clearRecent",
+          "when": "view == hanjang.recent",
+          "group": "navigation"
+        },
+        {
+          "command": "hanjang.refreshFiles",
+          "when": "view == hanjang.files",
+          "group": "navigation"
+        },
+        {
+          "command": "hanjang.ai.setup",
+          "when": "view == hanjang.ai",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hanjang.ai.refresh",
+          "when": "view == hanjang.ai",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "hanjang.removeRecent",
+          "when": "view == hanjang.recent && viewItem == recent",
+          "group": "inline"
+        },
+        {
+          "command": "hanjang.ai.pickModel",
+          "when": "view == hanjang.ai && viewItem == aiReady",
+          "group": "inline@1"
+        },
+        {
+          "command": "hanjang.ai.disconnect",
+          "when": "view == hanjang.ai && viewItem == aiReady",
+          "group": "inline@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "hanjang.removeRecent",
+          "when": "false"
+        },
+        {
+          "command": "hanjang.openItem",
+          "when": "false"
+        },
+        {
+          "command": "hanjang.ai.disconnect",
+          "when": "false"
+        },
+        {
+          "command": "hanjang.aiMake",
+          "when": "activeCustomEditorId == hanjang.editor"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "hanjang.aiMake",
+          "when": "webviewId == 'hanjang.editor' && webviewSection == 'fxAi'",
+          "group": "0_fxai@1"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "hanjang",
+          "title": "한장",
+          "icon": "media/brand/fraxgen-mono.svg"
+        }
+      ]
+    },
+    "views": {
+      "hanjang": [
+        {
+          "id": "hanjang.new",
+          "name": "새 문서"
+        },
+        {
+          "id": "hanjang.ai",
+          "name": "AI 연결"
+        },
+        {
+          "id": "hanjang.recent",
+          "name": "최근 문서"
+        },
+        {
+          "id": "hanjang.files",
+          "name": "이 폴더의 문서"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "hanjang.aiMake",
+        "key": "ctrl+shift+a",
+        "mac": "cmd+shift+a",
+        "when": "activeCustomEditorId == hanjang.editor"
+      }
+    ],
+    "configuration": {
+      "title": "한장 Hanjang",
+      "properties": {
+        "hanjang.theme": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "light",
+            "dark"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "VS Code 색 테마를 따라갑니다 (Follow the VS Code color theme)",
+            "늘 밝게 (Always light)",
+            "늘 어둡게 (Always dark)"
+          ],
+          "description": "문서 화면의 밝기. auto 는 VS Code 테마가 어두우면 어둡게 바뀝니다. / Light or dark document UI; auto follows the VS Code theme."
+        },
+        "hanjang.darkPaper": {
+          "type": "boolean",
+          "default": true,
+          "description": "어두운 화면에서 문서도 다크 테마로 봅니다(도구 줄 「다크 테마/화이트 테마」 단추, 그림은 원래 색, 저장·인쇄·PDF 는 그대로 흰 바탕). / In dark mode, show documents in the dark theme too (toolbar Dark/White theme button; pictures keep their colors; saving, printing and PDF stay white)."
+        }
+      }
+    }
+  }
+}

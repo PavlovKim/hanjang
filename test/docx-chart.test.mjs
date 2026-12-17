@@ -1,0 +1,35 @@
+// docx 차트: 차트 든 문서 열기(그려짐) → 글 고침 → 저장 시 차트 유지 / 새 차트 넣기 → 저장 시 차트 파트 생성 / 두 번 눌러 데이터 고치기
+import { open, stop } from "./lib.mjs";
+import JSZip from "../build/node_modules/jszip/lib/index.js";
+import { execSync } from "node:child_process";
+const ok = (c, m) => { console.log((c ? "통과 " : "실패 ") + m); if (!c) process.exitCode = 1; };
+const t = await open("chart.docx"); const p = t.page; await p.waitForTimeout(1500);
+ok(await p.locator('img[alt="fxchart:1"]').count() > 0, "기존 차트가 쪽에 그려짐");
+await p.getByText("차트 아래 문단").first().click(); await p.keyboard.press("End"); await p.keyboard.press("Enter");
+await p.locator(".fxd-extra button", { hasText: "차트" }).click(); await p.waitForTimeout(400);
+ok(await p.locator(".fx-dlg").count() === 1, "차트 넣기 창 열림");
+await p.locator(".fx-dlg select.fx-chart-type").selectOption("pie");
+await p.locator(".fx-dlg input.fx-chart-title").fill("새 원형 차트");
+await t.shot("out/docx-chartdlg.png");
+await p.locator(".fx-dlg button", { hasText: "확인" }).click(); await p.waitForTimeout(800);
+ok(await p.locator('img[alt="fxchart:new-1"]').count() > 0, "새 차트 그려짐");
+// 기존 차트 두 번 눌러 데이터 고치기
+await p.locator('img[alt="fxchart:1"]').first().dblclick(); await p.waitForTimeout(400);
+ok(await p.locator(".fx-dlg").count() === 1, "두 번 눌러 데이터 창 열림");
+await p.locator(".fx-dlg td").first().fill("9.9"); await p.locator(".fx-dlg td").first().dispatchEvent("input");
+await p.locator(".fx-dlg button", { hasText: "확인" }).click(); await p.waitForTimeout(800);
+await t.shot("out/docx-chart.png");
+const b = await t.save("out/docx-chart.docx");
+const z = await JSZip.loadAsync(b); const xml = await z.file("word/document.xml").async("string");
+const n = (xml.match(/<c:chart /g) || []).length;
+ok(n === 2, `저장본에 차트 2개 (${n})`);
+ok(!xml.includes("fxchart:"), "임시 표시 남지 않음");
+ok(!Object.keys(z.files).some((f) => f.includes("fxchart")), "대신 넣은 그림 파일 지움");
+const c1 = await z.file("word/charts/chart1.xml").async("string");
+ok(c1.includes("9.9"), "고친 데이터가 기존 차트 파트에 들어감");
+const c2 = Object.keys(z.files).find((f) => /word\/charts\/chart\d+\.xml$/.test(f) && f !== "word/charts/chart1.xml");
+ok(!!c2 && (await z.file(c2).async("string")).includes("pieChart"), "새 원형 차트 파트 " + c2);
+ok((await z.file("[Content_Types].xml").async("string")).includes("/" + c2), "콘텐츠 형식 등록");
+ok(t.errors.length === 0 && t.external.length === 0, "오류·바깥 요청 없음 " + t.errors.join("|"));
+await t.close(); stop();
+execSync("cd test/out && rm -rf lo && mkdir lo && soffice --headless --convert-to pdf --outdir lo docx-chart.docx >/dev/null 2>&1 && pdftoppm -png -r 45 -f 1 -l 1 lo/docx-chart.pdf lo/docx-chart");

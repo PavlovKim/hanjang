@@ -1,0 +1,112 @@
+/* hwp · hwpx 편집기 (ed/hwp.js) */
+/* 도구 줄·메뉴 모양은 app.css 공통(.fx-*) — 여기는 hwp 고유 부분만 */
+.hwpfont { width: 9.5em; }
+.hwpsize { width: 4.2em; }
+.hwpclrt { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; }
+.hwpclrbar { display: block; width: 16px; height: 3px; margin-top: 2px; border: 1px solid rgba(0,0,0,.15); }
+.fx-btn.hwpdrop { min-width: 14px; padding: 0 2px; font-size: 10px; margin-left: -2px; }
+.fx-menu .fx-item.hwpoff { opacity: .4; cursor: default; }
+.fx-menu .fx-item.hwpoff:hover { background: transparent; }
+.hwppage { cursor: text; }
+
+/* 고른 개체 */
+.hwpobj { position: absolute; box-sizing: border-box; border: 1px dashed var(--fx-accent, #1a73a8); pointer-events: none; }
+.hwphandle { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #fff; border: 1px solid var(--fx-accent, #1a73a8); box-sizing: border-box; pointer-events: auto; }
+.hwphandle.h-nw { left: 0; top: 0; cursor: nwse-resize; }
+.hwphandle.h-n { left: 50%; top: 0; cursor: ns-resize; }
+.hwphandle.h-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.hwphandle.h-e { left: 100%; top: 50%; cursor: ew-resize; }
+.hwphandle.h-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.hwphandle.h-s { left: 50%; top: 100%; cursor: ns-resize; }
+.hwphandle.h-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.hwphandle.h-w { left: 0; top: 50%; cursor: ew-resize; }
+.hwpcaret[hidden] { display: none; }
+
+/* 표 고르기 칸판 */
+.hwpgridlab { padding: 2px 12px 6px; font-size: 12px; color: var(--fx-sub, #666); }
+.hwpgrid { display: grid; grid-template-columns: repeat(10, 14px); gap: 2px; padding: 0 12px 4px; }
+.hwpgc { width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--fx-line, #ccc); background: var(--fx-field, #fff); cursor: pointer; }
+.hwpgc.on { background: var(--fx-on, #d3e3fd); border-color: var(--fx-accent, #1a73a8); }
+
+/* 회전 손잡이 */
+.hwprot { position: absolute; left: 50%; top: -22px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; border: 1px solid var(--fx-accent, #1a73a8); box-sizing: border-box; pointer-events: auto; cursor: grab; }
+.hwprotline { position: absolute; left: 50%; top: -12px; width: 1px; height: 12px; background: var(--fx-accent, #1a73a8); pointer-events: none; }
+
+/* 칸 블록 · 칸 너비 안내선 */
+.hwpcellsel { background: rgba(26, 115, 168, .22); }
+.hwpcolguide { position: absolute; width: 0; border-left: 1px dashed var(--fx-accent, #1a73a8); pointer-events: none; }
+
+/* 대화상자(글자 모양·문단 모양 등) */
+.hwpdlgbg { position: fixed; inset: 0; z-index: 2000; background: var(--fx-overlay, rgba(32, 33, 36, .45)); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+.hwpdlg { min-width: 300px; padding: 0 16px 12px; background: var(--fx-surface, #fff); color: var(--fx-text, #202124); border: 0; border-top: 3px solid var(--fx-accent); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.3); font: 13px var(--fx-font, sans-serif); }   /* 공용 .fx-dlg 와 같은 모양 */
+.hwpdlgt { font-weight: 600; font-size: 15px; margin: 0 -16px 4px; padding: 12px 16px; }
+.hwpdlgr { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 6px 0; }
+.hwpdlgr .fx-input, .hwpdlgr .fx-select { width: 150px; }
+.hwpdlgr input[type=color] { width: 60px; height: 26px; padding: 0 2px; }
+.hwpdlgb { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+.hwpdlgta { width: 320px !important; height: auto !important; font-family: var(--vscode-editor-font-family, monospace); padding: 4px 6px !important; }
+.hwpdlgr:has(textarea) { flex-direction: column; align-items: stretch; }
+
+/* 차림표 · 스타일 목록 */
+.hwpmenubar .fx-btn { padding-left: 7px; padding-right: 7px; }
+.hwpstyle { width: 8em; }
+.hwpdlg { max-height: 82vh; overflow: auto; }
+.hwpdlgnote { margin: 4px 0; font-size: 12px; color: var(--fx-sub, #555); white-space: pre-wrap; }
+.hwpdlgh { margin: 10px 0 2px; font-weight: 600; font-size: 12px; color: var(--fx-accent, #1a73a8); }
+
+/* 여러 쪽 보기 */
+#view.hwpmulti { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 14px; }
+#view.hwpmulti > .hwppage { margin: 0; }
+#view.hwpmulti > .hwpruler { flex-basis: 100%; }
+
+/* 눈금자 — 워드처럼: 여백은 회색, 본문은 흰색, cm 숫자 */
+.hwpruler { position: sticky; top: var(--fx-top, 0); z-index: 5; height: 18px; margin: -12px -12px 8px; background: var(--fx-desk, #e8eaed); border-bottom: 1px solid var(--fx-line, #ccc); }
+.hwpruler[hidden], .hwprk[hidden] { display: none; }
+.hwprulerin { position: absolute; top: 0; bottom: 0; background: var(--fx-ruler, #d9dbde); }
+.hwprbody { position: absolute; background: var(--fx-ruler-body, #fff); }
+.hwprulerin > .hwprbody { top: 0; bottom: 0; }
+.hwprsvg, .hwprulerin .fxr-svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.hwprk { position: absolute; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; cursor: ew-resize; z-index: 1; }
+.hwprk-i { top: 0; border-top: 7px solid var(--fx-accent, #1a73a8); }
+.hwprk-l { bottom: 0; border-bottom: 7px solid var(--fx-accent, #1a73a8); }
+.hwprk-r { bottom: 0; border-bottom: 7px solid #c0392b; }
+/* 세로 눈금자는 공용(app.css .fxr-v) */
+#view.hwp-vr { padding-left: 30px; }
+#view.hwp-vr > .hwpruler { margin-left: -30px; }
+
+/* 문자표 */
+.hwpsyms { display: grid; grid-template-columns: repeat(12, 24px); gap: 2px; padding: 0 10px 6px; }
+.hwpsym { width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--fx-line, #ddd); background: var(--fx-field, #fff); color: var(--fx-text, #202124); cursor: pointer; font-size: 15px; }
+.hwpsym:hover { background: var(--fx-on, #d3e3fd); }
+/* 표 안 우클릭 차림표는 길다 — 창보다 크면 안에서 굴린다(아래 항목 「AI로 만들기」가 화면 밖으로 안 나가게) */
+.hwpmenu { max-height: calc(100vh - 8px); overflow-y: auto; }
+.fx-menu .fx-shapegrid, .hwpmenu > div:not(.fx-item):not(.fx-hr):not(.hwpgridlab) { padding: 0 8px 4px; }
+
+/* 큰 문서 입력 모아 넣기: 아직 문서에 안 들어간 글자(밑줄 없이) + 캐럿 */
+.hwpcomp.hwplag { text-decoration: none; border-right: 1.5px solid #111; padding-right: 1px; }
+/* 맞춤법: 빨간 물결 밑줄(글자 아래 3px) · 검사 창 */
+.hwpsperr { position: absolute; pointer-events: none; z-index: 2; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='3'%3E%3Cpath d='M0 2.5 Q1.5 0 3 1.5 T6 0.5' fill='none' stroke='%23e0281e' stroke-width='0.9'/%3E%3C/svg%3E") repeat-x left bottom; background-size: 6px 3px; transform: translateY(2px); }
+.hwpspbg { background: transparent; pointer-events: none; }
+.hwpspbg .hwpspdlg { pointer-events: auto; position: fixed; right: 24px; top: 90px; min-width: 320px; }
+.hwpspword { font-size: 16px; font-weight: 600; color: #c0281e; margin: 6px 0; }
+.hwpsplist { width: 100%; min-height: 110px; }
+/* 보기 전용(「한장 뷰어」): 끌어 고치는 표시를 숨기고, 쪽 위는 글 고르기 모양 */
+body.fx-viewonly .hwprk, .fxr-v.hwp-vo .fxr-mk { display: none; }
+body.fx-viewonly .hwpruler { cursor: default; }
+body.fx-viewonly .hwpobj, body.fx-viewonly .hwpcolguide { display: none; }
+
+/* ===== 어두운 화면 =====
+   쪽 상자(.hwppage)에 .fx-paper — 종이 어둡게면 쪽 SVG 와 그 위 표시(캐럿·선택·개체 틀·맞춤법 밑줄·조합 글자)가 함께 뒤집혀
+   종이와 같은 결로 보인다(검은 캐럿 → 밝게, 흰 조합 글자 바탕 → 어둡게). 그림(<image>)은 app.css 가 다시 뒤집어 원래 색.
+   PDF·인쇄는 rhwp 캔버스로 따로 그리므로 늘 흰 종이. */
+/* 그림자도 함께 뒤집히므로 밝은 그림자를 주면 뒤집혀 어두운 그림자가 된다 */
+body.fx-dark-paper .hwppage.fx-paper { box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 4px 12px rgba(255,255,255,.55); }
+/* 선택 영역: 뒤집히면 옅은 파랑이 어두운 바탕 위 탁한 색이 되므로 조금 진하게(뒤집힌 뒤 밝은 파랑) */
+body.fx-dark-paper .hwpsel { background: rgba(40, 90, 170, .34); }
+body.fx-dark-paper .hwpcellsel { background: rgba(20, 80, 140, .32); }
+/* 눈금자 숫자·눈금(공용 fxr-svg 는 회색 고정 속성) — 어두운 눈금자 위에서 읽히게 */
+body.fx-dark[data-kind="hwp"] .fxr-svg { fill: var(--fx-sub); stroke: var(--fx-faint); }
+body.fx-dark .hwprk-r { border-bottom-color: #e06c5f; }
+body.fx-dark .hwpspword { color: #f48771; }
+body.fx-dark .hwpdlg { box-shadow: 0 12px 40px var(--fx-shadow); border: 1px solid var(--fx-line); border-top: 3px solid var(--fx-accent); }
+body.fx-dark .hwpclrbar { border-color: rgba(255,255,255,.25); }

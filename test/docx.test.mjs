@@ -1,0 +1,42 @@
+// docx 편집 시험: 한글 입력·굵게 / 도형 메뉴로 넣기·채우기 색·크기 조절 / 글상자 / 저장 → XML 확인 → LibreOffice PDF
+import { open, stop } from "./lib.mjs";
+import JSZip from "../build/node_modules/jszip/lib/index.js";
+import { execSync } from "node:child_process";
+const ok = (c, m) => { console.log((c ? "통과 " : "실패 ") + m); if (!c) process.exitCode = 1; };
+const t = await open("t.docx"); const p = t.page;
+await p.waitForTimeout(1500);
+ok((await t.dirtyCount()) === 0, "열자마자 고침 표시 없음");
+await p.getByText("솔숲 도서관 운영 보고서").first().click();
+await p.keyboard.press("End"); await p.keyboard.insertText(" 편집시험가나다");
+await p.keyboard.press("Shift+Home"); await p.keyboard.press("Control+b");
+await p.keyboard.press("End"); await p.keyboard.press("Enter");
+// 도형 메뉴 → 별
+await p.locator(".fxd-extra button", { hasText: "도형" }).click(); await p.waitForTimeout(200);
+await t.shot("out/docx-shapemenu.png");
+await p.locator('.fxd-shape[title="별"]').click(); await p.waitForTimeout(600);
+const star = p.locator('img[alt="star5"]').first(); const bb = await star.boundingBox();
+ok(!!bb, "별 도형이 쪽에 그려짐");
+await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.waitForTimeout(500);
+await p.locator(".fxd-extra button", { hasText: "채우기" }).click();
+await p.locator('.fxd-sw span[title="#FFC000"]').click(); await p.waitForTimeout(400);
+const b2 = await star.boundingBox();
+await p.mouse.move(b2.x + b2.width, b2.y + b2.height); await p.mouse.down(); await p.mouse.move(b2.x + b2.width + 60, b2.y + b2.height + 40, { steps: 8 }); await p.mouse.up();
+await p.waitForTimeout(500);
+// 글상자
+await p.getByText("세 서비스는 서로 다른 시간에 열린다").first().click(); await p.keyboard.press("End");
+await p.locator(".fxd-extra button", { hasText: "글상자" }).click(); await p.waitForTimeout(600);
+await t.shot("out/docx-edit.png");
+ok((await t.dirtyCount()) > 0, "고침 표시(dirty) 보냄");
+const b = await t.save("out/docx-edit.docx");
+const xml = await (await JSZip.loadAsync(b)).file("word/document.xml").async("string");
+ok(xml.includes("편집시험가나다"), "입력한 글자 저장됨");
+ok(/prst="star5"[\s\S]{0,200}FFC000/i.test(xml), "별 도형·채우기 색 저장됨");
+ok(/<wps:bodyPr/.test(xml), "wps:bodyPr 보정됨");
+const ids = [...xml.matchAll(/<wp:docPr[^>]*\bid="(\d+)"/g)].map((m) => m[1]);
+ok(ids.length === new Set(ids).size, `docPr id 겹침 없음 (${ids.length}개)`);
+ok((xml.match(/<w:tbl>/g) || []).length === 8, "표 8개 그대로");
+ok(t.errors.length === 0, "페이지 오류 없음 " + t.errors.join(" | "));
+ok(t.external.length === 0, "바깥 요청 없음 " + t.external.join(" "));
+await t.close(); stop();
+execSync("cd test/out && rm -rf lo && mkdir lo && soffice --headless --convert-to pdf --outdir lo docx-edit.docx >/dev/null 2>&1 && pdftoppm -png -r 50 -f 1 -l 1 lo/docx-edit.pdf lo/docx-edit");
+console.log("LibreOffice 변환: test/out/lo/docx-edit-1.png");
