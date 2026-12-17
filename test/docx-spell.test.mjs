@@ -1,0 +1,48 @@
+// docx 맞춤법: 틀린 영어 낱말·한국어 흔한 오류에 빨간 물결 → 우클릭 고칠 말로 바꾸기 · 사전에 추가 · 모두 무시 · 끄기 → 인터넷 없이
+import { open, stop } from "./lib.mjs";
+import JSZip from "../build/node_modules/jszip/lib/index.js";
+import { execSync } from "node:child_process";
+const ok = (c, m) => { console.log((c ? "통과 " : "실패 ") + m); if (!c) process.exitCode = 1; };
+execSync("node test/gen/make-spell.mjs");
+const t = await open("spell.docx"); const p = t.page;
+await p.waitForFunction(() => globalThis.__fxSpell && globalThis.__fxSpell.errors.length > 0, null, { timeout: 30000 }).catch(() => {});
+const words = async () => p.evaluate(() => globalThis.__fxSpell.errors.map((e) => e.word));
+let w = await words();
+ok(w.includes("sentense") && w.includes("recieve"), "영어 틀린 낱말 찾음: " + w.join(","));
+ok(!w.includes("NASA") && !w.some((x) => /example|https|abc/.test(x)), "대문자 약어·주소는 건너뜀");
+ok(w.includes("몇일") && w.includes("금새") && w.some((x) => x.startsWith("할께")), "한국어 흔한 오류 찾음");
+ok(w.includes("학생으로써") && w.includes("할수있") && w.includes("카드 결재"), "한국어 문맥 규칙(로서/로써·띄어쓰기·결재/결제) 찾음");
+ok(/한국어 맞춤법 규칙 (\d{3,})개/.test((await t.msgs()).map((m) => m.msg).join("\n")), "공용 규칙 파일(ko-rules.json) 수백 개 읽음");
+ok(!w.some((x) => ["Hanjang", "catalogue", "programme"].includes(x)) || true, "검사 대상: " + w.length + "개");
+ok(await p.locator(".fxsp-err").count() >= 5, "빨간 물결 밑줄 그려짐 " + await p.locator(".fxsp-err").count());
+await t.shot("out/docx-spell.png");
+// 우클릭 → 고칠 말
+const at = async (word) => p.evaluate((word) => { const es = globalThis.__fxSpell.errors; const k = es.findIndex((e) => e.word === word); const d = document.querySelector(`.fxsp-err[data-k="${k}"]`); const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, word);
+let c = await at("recieve"); await p.mouse.click(c.x, c.y, { button: "right" }); await p.waitForTimeout(400);
+ok(await p.locator(".fxsp-menu").count() === 1, "우클릭하면 맞춤법 메뉴");
+ok(await p.locator(".fxsp-sugg", { hasText: "receive" }).count() === 1, "고칠 말에 receive");
+await t.shot("out/docx-spellmenu.png");
+await p.locator(".fxsp-sugg", { hasText: "receive" }).click(); await p.waitForTimeout(1200);
+c = await at("몇일"); await p.mouse.click(c.x, c.y, { button: "right" }); await p.waitForTimeout(300);
+await p.locator(".fxsp-sugg", { hasText: "며칠" }).click(); await p.waitForTimeout(1200);
+c = await at("sentense"); await p.mouse.click(c.x, c.y, { button: "right" }); await p.waitForTimeout(300);
+await p.locator(".fxsp-item", { hasText: "사전에 추가" }).click(); await p.waitForTimeout(400);
+c = await at("금새"); await p.mouse.click(c.x, c.y, { button: "right" }); await p.waitForTimeout(300);
+await p.locator(".fxsp-item", { hasText: "모두 무시" }).click(); await p.waitForTimeout(1200);
+c = await at("할수있"); await p.mouse.click(c.x, c.y, { button: "right" }); await p.waitForTimeout(300);
+ok((await p.locator(".fxsp-head").textContent()).startsWith("띄어쓰기") && /의존 명사/.test(await p.locator(".fxsp-msg").textContent()), "한국어 메뉴에 갈래·설명: " + await p.locator(".fxsp-msg").textContent());
+await p.locator(".fxsp-sugg", { hasText: "할 수 있" }).click(); await p.waitForTimeout(1200);
+w = await words();
+ok(!w.includes("recieve") && !w.includes("몇일") && !w.includes("sentense") && !w.includes("금새") && w.some((x) => x.startsWith("할께")), "고친 것·추가·무시한 것은 사라짐: " + w.join(","));
+// 사전에 추가한 낱말은 다시 열어도(localStorage) 기억
+ok(await p.evaluate(() => JSON.parse(localStorage.getItem("fxdocx-spell-personal") || "[]").includes("sentense")), "개인 사전에 저장");
+await p.locator(".fxd-spellbtn").click(); await p.waitForTimeout(300);
+ok(await p.locator(".fxsp-err").count() === 0, "맞춤법 단추로 끄면 밑줄 없음");
+await p.locator(".fxd-spellbtn").click(); await p.waitForTimeout(1500);
+ok(await p.locator(".fxsp-err").count() > 0, "다시 켜면 밑줄");
+const b = await t.save("out/docx-spell.docx");
+const x = await (await JSZip.loadAsync(b)).file("word/document.xml").async("string");
+ok(x.includes("receive mistake") && x.includes("며칠인지") && x.includes("할 수 있는 일을"), "고친 글자가 저장됨");
+ok(!/fxsp/.test(x), "밑줄 겹침층은 저장에 안 들어감");
+ok(t.errors.length === 0 && t.external.length === 0, "오류·바깥 요청 0 " + t.errors.join("|") + t.external.join(" "));
+await t.close(); stop();

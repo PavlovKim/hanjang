@@ -1,0 +1,7 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/ext/media/lib/fxchart.js"></script></head>
+<body style="margin:0;display:grid;grid-template-columns:repeat(4,320px);gap:6px;background:#eee"><script>
+const base = FxChart.fromTable(FxChart.SAMPLE, { title: "매출 비교" });
+window.__xml = {};
+for (const t of FxChart.TYPES) { const d = document.createElement("div"); document.body.append(d); const spec = { ...base, ...t.spec, title: t.label };
+  const xml = FxChart.toXml(spec); window.__xml[t.id] = xml; const back = FxChart.parse(xml); FxChart.render(d, back, { width: 320, height: 220 }); }
+</script></body></html>

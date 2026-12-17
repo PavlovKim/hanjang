@@ -1,0 +1,409 @@
+diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
+index 14cc945..f64928d 100644
+--- a/src/document_core/commands/document.rs
++++ b/src/document_core/commands/document.rs
+@@ -494,6 +494,7 @@ impl DocumentCore {
+                 .map_err(storage_error)?,
+             measured_sections: Vec::new(),
+             dirty_paragraphs: Vec::new(),
++            typeset_format_cache: Vec::new(),
+             para_column_map: Vec::new(),
+             deferred_pagination_revision: 0,
+             deferred_pagination_descriptor: None,
+diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
+index 41ed858..35e74bf 100644
+--- a/src/document_core/mod.rs
++++ b/src/document_core/mod.rs
+@@ -308,6 +308,8 @@ pub struct DocumentCore {
+     /// None = 전체 dirty (초기 로드 또는 전체 재구성 시).
+     /// Some(vec) = vec[para_idx] = true이면 해당 문단만 재측정.
+     pub(crate) dirty_paragraphs: Vec<Option<Vec<bool>>>,
++    /// [FraxGen] 구역별 본문 문단 format 캐시(편집 뒤 쪽 나누기에서 안 바뀐 문단 재구성 생략).
++    pub(crate) typeset_format_cache: Vec<crate::renderer::typeset::FormatCache>,
+     /// 구역별 문단→단 인덱스 매핑 (페이지네이션에서 결정)
+     /// para_column_map[section_idx][para_idx] = column_index
+     pub(crate) para_column_map: Vec<Vec<u16>>,
+@@ -589,6 +591,7 @@ impl DocumentCore {
+         // 정규화한 줄과 인라인 프레임은 현재 글꼴 메트릭·DPI에서 파생된다.
+         // source revision이 같아도 스타일 재해소 뒤에는 이전 투영을 재사용하지 않는다.
+         self.render_normalization.sections.fill_with(|| None);
++        self.typeset_format_cache.clear();
+         self.styles = self.resolve_render_styles();
+         self.styles.supplemental_metrics = self
+             .canvas_metrics
+@@ -702,6 +705,7 @@ impl DocumentCore {
+             dirty_sections: Vec::new(),
+             measured_sections: Vec::new(),
+             dirty_paragraphs: Vec::new(),
++            typeset_format_cache: Vec::new(),
+             para_column_map: Vec::new(),
+             deferred_pagination_revision: 0,
+             deferred_pagination_descriptor: None,
+diff --git a/src/document_core/queries/rendering.rs b/src/document_core/queries/rendering.rs
+index 3dc9f2a..b335c67 100644
+--- a/src/document_core/queries/rendering.rs
++++ b/src/document_core/queries/rendering.rs
+@@ -4953,6 +4953,9 @@ impl DocumentCore {
+         if section_idx < self.measured_sections.len() {
+             self.measured_sections[section_idx].shift_for_insert(para_idx);
+         }
++        if let Some(c) = self.typeset_format_cache.get_mut(section_idx) {
++            c.shift_insert(para_idx);
++        }
+         // dirty_paragraphs: 삽입된 문단과 분할 원본만 dirty 표시
+         if section_idx < self.dirty_paragraphs.len() {
+             let para_count = self.document.sections[section_idx].paragraphs.len();
+@@ -4987,6 +4990,9 @@ impl DocumentCore {
+         if section_idx < self.measured_sections.len() {
+             self.measured_sections[section_idx].shift_for_remove(para_idx);
+         }
++        if let Some(c) = self.typeset_format_cache.get_mut(section_idx) {
++            c.shift_remove(para_idx);
++        }
+         // dirty_paragraphs: 병합 대상 문단만 dirty 표시
+         if section_idx < self.dirty_paragraphs.len() {
+             let para_count = self.document.sections[section_idx].paragraphs.len();
+@@ -6012,12 +6018,25 @@ impl DocumentCore {
+                 } else {
+                     EndnoteDeferral::None
+                 };
++                // [FraxGen] 문단 format 캐시: 더러운 문단 칸을 비우고 엔진에 빌려준다.
++                while self.typeset_format_cache.len() <= idx {
++                    self.typeset_format_cache.push(Default::default());
++                }
++                let mut fmt_cache = std::mem::take(&mut self.typeset_format_cache[idx]);
++                if norm.is_some() {
++                    fmt_cache.clear();
++                } else {
++                    fmt_cache.invalidate_dirty(
++                        self.dirty_paragraphs.get(idx).and_then(|o| o.as_deref()),
++                    );
++                }
+                 let typesetter = TypesetEngine::new_with_render_normalization(
+                     self.dpi,
+                     std::sync::Arc::clone(&self.render_normalization.overlay),
+                 )
+-                .with_section_column_spacing_hu(i32::from(section.section_def.column_spacing));
+-                typesetter.typeset_section_with_variant_with_storage(
++                .with_section_column_spacing_hu(i32::from(section.section_def.column_spacing))
++                .with_format_cache(fmt_cache);
++                let typeset_result = typesetter.typeset_section_with_variant_with_storage(
+                     para_src,
+                     composed,
+                     &self.styles,
+@@ -6034,7 +6053,11 @@ impl DocumentCore {
+                     force_breaks.get(idx).unwrap_or(&empty_breaks),
+                     endnote_deferral,
+                     storage,
+-                )?
++                );
++                if let Some(c) = typesetter.take_format_cache() {
++                    self.typeset_format_cache[idx] = c;
++                }
++                typeset_result?
+             };
+             if let Some(started) = issue2424_typeset_started {
+                 issue2424_typeset_elapsed += started.elapsed();
+diff --git a/src/renderer/typeset.rs b/src/renderer/typeset.rs
+index 5cca0b0..3cd46a2 100755
+--- a/src/renderer/typeset.rs
++++ b/src/renderer/typeset.rs
+@@ -410,6 +410,166 @@ pub struct TypesetEngine {
+         std::sync::Arc<crate::renderer::render_normalization::RenderNormalizationOverlay>,
+     /// 같은 상태 세대에서 반복된 미주 단 측정 결과.
+     endnote_measure_memo: std::cell::RefCell<notes::endnotes::measure_memo::EndnoteMeasureMemo>,
++    /// [FraxGen] 본문 글 문단 format 결과 캐시(구역 하나). 편집 뒤 다시 쪽 나누기에서 안 바뀐 문단은
++    /// 다시 구성하지 않는다. `with_format_cache` 로 받았을 때만 쓴다.
++    format_cache: std::cell::RefCell<Option<FormatCache>>,
++}
++
++/// [FraxGen] 문단 format 결과 캐시. 문서 쪽(`DocumentCore`)이 구역마다 들고 있다가
++/// 쪽 나누기 때 엔진에 빌려준다. 칸은 문단 번호에 맞춰 두고(삽입·삭제 때 밀고 당김),
++/// 더러운 문단은 비운다. 칸마다 입력 지문(문단 내용 + 폭·흐름 입력)을 함께 둬서
++/// 지문이 다르면 쓰지 않는다 — 더러움 표시가 빠진 편집이 있어도 낡은 결과를 쓰지 않는다.
++/// [FraxGen] 문단 서식 캐시 끄개 — 캐시가 배치를 바꾸지 않는지 대조 시험용.
++pub static FX_FORMAT_CACHE_OFF: std::sync::atomic::AtomicBool =
++    std::sync::atomic::AtomicBool::new(false);
++
++/// [FraxGen] 서식 캐시 지문용 빠른 해셔(FxHash 방식, 암호용 아님).
++#[derive(Default)]
++struct FxFastHasher(u64);
++impl std::hash::Hasher for FxFastHasher {
++    #[inline]
++    fn write(&mut self, bytes: &[u8]) {
++        let mut chunks = bytes.chunks_exact(8);
++        for c in &mut chunks {
++            self.add(u64::from_le_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]));
++        }
++        let mut tail = 0u64;
++        for (i, b) in chunks.remainder().iter().enumerate() {
++            tail |= (*b as u64) << (i * 8);
++        }
++        self.add(tail ^ (bytes.len() as u64).rotate_left(56));
++    }
++    #[inline]
++    fn write_u8(&mut self, i: u8) { self.add(i as u64) }
++    #[inline]
++    fn write_u16(&mut self, i: u16) { self.add(i as u64) }
++    #[inline]
++    fn write_u32(&mut self, i: u32) { self.add(i as u64) }
++    #[inline]
++    fn write_u64(&mut self, i: u64) { self.add(i) }
++    #[inline]
++    fn write_usize(&mut self, i: usize) { self.add(i as u64) }
++    #[inline]
++    fn finish(&self) -> u64 {
++        // 마무리 섞기(splitmix64)
++        let mut z = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
++        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
++        z ^ (z >> 31)
++    }
++}
++impl FxFastHasher {
++    #[inline]
++    fn add(&mut self, w: u64) {
++        self.0 = (self.0.rotate_left(5) ^ w).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
++    }
++}
++
++#[derive(Default, Clone)]
++pub(crate) struct FormatCache {
++    section_key: u64,
++    entries: Vec<Option<(u64, std::sync::Arc<FormattedParagraph>)>>,
++}
++
++impl std::fmt::Debug for FormatCache {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        write!(f, "FormatCache({} entries)", self.entries.iter().filter(|e| e.is_some()).count())
++    }
++}
++
++impl FormatCache {
++    pub(crate) fn shift_insert(&mut self, idx: usize) {
++        if idx <= self.entries.len() {
++            self.entries.insert(idx, None);
++        }
++    }
++    pub(crate) fn shift_remove(&mut self, idx: usize) {
++        if idx < self.entries.len() {
++            self.entries.remove(idx);
++        }
++    }
++    pub(crate) fn clear(&mut self) {
++        self.entries.clear();
++    }
++    /// 쪽 나누기 직전: 더러운 문단 칸을 비운다(None = 구역 전체 더러움).
++    pub(crate) fn invalidate_dirty(&mut self, dirty: Option<&[bool]>) {
++        match dirty {
++            None => self.entries.clear(),
++            Some(bits) => {
++                for (i, d) in bits.iter().enumerate() {
++                    if *d {
++                        if let Some(e) = self.entries.get_mut(i) {
++                            *e = None;
++                        }
++                    }
++                }
++            }
++        }
++    }
++    fn get(&self, idx: usize, key: u64) -> Option<std::sync::Arc<FormattedParagraph>> {
++        match self.entries.get(idx) {
++            Some(Some((k, v))) if *k == key => Some(std::sync::Arc::clone(v)),
++            _ => None,
++        }
++    }
++    fn put(&mut self, idx: usize, key: u64, value: std::sync::Arc<FormattedParagraph>) {
++        if self.entries.len() <= idx {
++            self.entries.resize_with(idx + 1, || None);
++        }
++        self.entries[idx] = Some((key, value));
++    }
++}
++
++/// [FraxGen] 문단 format 입력 지문. 글·글자 모양 경계·문단 모양·저장 줄을 모두 섞는다.
++fn paragraph_format_fingerprint(para: &Paragraph) -> u64 {
++    use std::hash::{Hash, Hasher};
++    let mut h = FxFastHasher::default();
++    para.text.hash(&mut h);
++    para.char_offsets.hash(&mut h);
++    para.char_count.hash(&mut h);
++    para.control_mask.hash(&mut h);
++    para.para_shape_id.hash(&mut h);
++    para.style_id.hash(&mut h);
++    para.raw_break_type.hash(&mut h);
++    para.page_break_synthesized.hash(&mut h);
++    for cs in &para.char_shapes {
++        cs.start_pos.hash(&mut h);
++        cs.char_shape_id.hash(&mut h);
++    }
++    // 저장 줄 세로 위치는 문단 첫 줄 기준 상대값으로 섞는다 — 앞 문단 편집으로 뒤 문단 vpos 가
++    // 통째로 밀려도 구성 결과는 같다(첫 줄이 0·음수인지는 따로 섞음).
++    let base = para.line_segs.first().map_or(0, |l| l.vertical_pos);
++    base.signum().hash(&mut h);
++    for ls in &para.line_segs {
++        (
++            ls.text_start,
++            ls.vertical_pos.wrapping_sub(base),
++            ls.vertical_pos == 0,
++            ls.line_height,
++            ls.text_height,
++            ls.baseline_distance,
++            ls.line_spacing,
++            ls.column_start,
++            ls.segment_width,
++            ls.tag,
++        )
++            .hash(&mut h);
++    }
++    para.source_line_seg_vertical_pos.hash(&mut h);
++    para.literal_figure_spaces.hash(&mut h);
++    para.nb_space_control_indices.hash(&mut h);
++    para.hwp3_saved_space_corrections.hash(&mut h);
++    para.layout_space_metrics.len().hash(&mut h);
++    if !para.layout_space_metrics.is_empty() {
++        format!("{:?}", para.layout_space_metrics).hash(&mut h);
++    }
++    para.layout_object_projection.hash(&mut h);
++    para.layout_float_band.hash(&mut h);
++    para.layout_field_values.hash(&mut h);
++    para.hwpx_axis_shift.hash(&mut h);
++    para.controls.len().hash(&mut h);
++    para.field_ranges.len().hash(&mut h);
++    h.finish()
+ }
+ 
+ /// 조판 중 현재 페이지/단 상태
+@@ -3545,7 +3705,90 @@ impl TypesetEngine {
+             format_next_stored_vpos: std::cell::Cell::new(None),
+             render_normalization,
+             endnote_measure_memo: Default::default(),
++            format_cache: std::cell::RefCell::new(None),
++        }
++    }
++
++    /// [FraxGen] 문단 format 캐시를 빌려준다(쪽 나누기 뒤 `take_format_cache` 로 돌려받음).
++    pub(crate) fn with_format_cache(self, cache: FormatCache) -> Self {
++        *self.format_cache.borrow_mut() = Some(cache);
++        self
++    }
++
++    pub(crate) fn take_format_cache(&self) -> Option<FormatCache> {
++        self.format_cache.borrow_mut().take()
++    }
++
++    /// [FraxGen] 구역 단위 입력(프로파일·저장 사다리·어울림 증거·스타일 크기)이 바뀌면 캐시를 비운다.
++    pub(in crate::renderer::typeset) fn prime_format_cache_section(&self, styles: &ResolvedStyleSet) {
++        use std::hash::{Hash, Hasher};
++        let mut c = self.format_cache.borrow_mut();
++        let Some(cache) = c.as_mut() else { return };
++        let mut h = FxFastHasher::default();
++        format!("{:?}", self.profile.get()).hash(&mut h);
++        self.uniform_filler_ladder.get().hash(&mut h);
++        format!("{:?}", self.float_carve_evidence.borrow()).hash(&mut h);
++        self.dpi.to_bits().hash(&mut h);
++        self.section_column_spacing_hu.get().hash(&mut h);
++        styles.para_styles.len().hash(&mut h);
++        styles.char_styles.len().hash(&mut h);
++        styles.hwp3_variant.hash(&mut h);
++        let key = h.finish();
++        if cache.section_key != key {
++            cache.clear();
++            cache.section_key = key;
++        }
++    }
++
++    /// [FraxGen] 본문 흐름의 글 문단 format — 캐시에 같은 입력의 결과가 있으면 그것을 쓴다.
++    pub(in crate::renderer::typeset) fn format_flow_paragraph_cached<S: crate::storage::Storage>(
++        &self,
++        para_idx: usize,
++        para: &Paragraph,
++        composed: Option<&ComposedParagraph>,
++        styles: &ResolvedStyleSet,
++        col_w: f64,
++        known_square_band: bool,
++        storage: &S,
++    ) -> Result<std::sync::Arc<FormattedParagraph>, S::Error> {
++        let cacheable = para.controls.is_empty()
++            && !FX_FORMAT_CACHE_OFF.load(std::sync::atomic::Ordering::Relaxed)
++            && self.format_cache.borrow().is_some();
++        let key = if cacheable {
++            use std::hash::{Hash, Hasher};
++            let mut h = FxFastHasher::default();
++            paragraph_format_fingerprint(para).hash(&mut h);
++            col_w.to_bits().hash(&mut h);
++            known_square_band.hash(&mut h);
++            let base = para.line_segs.first().map_or(0, |l| l.vertical_pos);
++            self.format_next_stored_vpos
++                .get()
++                .map(|v| (v.wrapping_sub(base), v == 0))
++                .hash(&mut h);
++            composed.map(|c| c.lines.len()).hash(&mut h);
++            Some(h.finish())
++        } else {
++            None
++        };
++        if let Some(k) = key {
++            if let Some(hit) = self.format_cache.borrow().as_ref().and_then(|c| c.get(para_idx, k)) {
++                return Ok(hit);
++            }
++        }
++        let formatted = std::sync::Arc::new(self.format_paragraph_with_known_square_band_with_storage(
++            para,
++            composed,
++            styles,
++            Some(col_w),
++            known_square_band,
++            storage,
++        )?);
++        if let Some(k) = key {
++            if let Some(c) = self.format_cache.borrow_mut().as_mut() {
++                c.put(para_idx, k, std::sync::Arc::clone(&formatted));
++            }
+         }
++        Ok(formatted)
+     }
+ 
+     pub(crate) fn with_section_column_spacing_hu(self, spacing: i32) -> Self {
+diff --git a/src/renderer/typeset/section.rs b/src/renderer/typeset/section.rs
+index 0aa5c35..6caed11 100644
+--- a/src/renderer/typeset/section.rs
++++ b/src/renderer/typeset/section.rs
+@@ -64,6 +64,8 @@ impl TypesetEngine {
+                 crate::renderer::px_to_hwpunit(layout.body_area.y, self.dpi),
+                 storage,
+             )?;
++        // [FraxGen] 구역 입력이 같을 때만 문단 format 캐시를 이어 쓴다.
++        self.prime_format_cache_section(styles);
+         let col_count = column_def.column_count.max(1);
+         let default_footnote_shape = FootnoteShape::default();
+         let footnote_shape = footnote_shape.unwrap_or(&default_footnote_shape);
+diff --git a/src/renderer/typeset/section/flow.rs b/src/renderer/typeset/section/flow.rs
+index 8601316..998afbe 100644
+--- a/src/renderer/typeset/section/flow.rs
++++ b/src/renderer/typeset/section/flow.rs
+@@ -131,11 +131,12 @@ impl TypesetEngine {
+                     .filter(|line| !is_synthetic_line_seg(line))
+                     .map(|line| line.vertical_pos),
+             );
+-            let formatted = self.format_paragraph_with_known_square_band_with_storage(
++            let formatted = self.format_flow_paragraph_cached(
++                para_idx,
+                 para,
+                 composed.get(para_idx),
+                 styles,
+-                Some(col_w),
++                col_w,
+                 st.wrap_around_derived_band
+                     || st.current_column_wrap_anchors.contains_key(&para_idx),
+                 storage,
+@@ -154,7 +155,7 @@ impl TypesetEngine {
+                     )
+                 })
+             {
+-                formatted.use_square_host_plan(plan, self.dpi);
++                std::sync::Arc::make_mut(&mut formatted).use_square_host_plan(plan, self.dpi);
+             }
+             // 줄 단위 어울림 배제: 문단 시작은 개체 위이지만 뒷줄이 개체 사각형과
+             // 교차하는 형상(출석부) — 문단 전체 감폭 대신 교차 y 밴드를 anchor 에

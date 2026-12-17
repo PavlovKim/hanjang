@@ -1,0 +1,185 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 42fea26..89ecd78 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -541,3 +541,7 @@ strip = "debuginfo"
+ lto = false
+ codegen-units = 16
+ inherits = "release"
++
++[[example]]
++name = "fx_bench"
++path = "examples/fx_bench.rs"
+diff --git a/examples/fx_bench.rs b/examples/fx_bench.rs
+new file mode 100644
+index 0000000..93bca4d
+--- /dev/null
++++ b/examples/fx_bench.rs
+@@ -0,0 +1,167 @@
++// FraxGen 편집기용 rhwp 편집 속도 재기: cargo run --release --example fx_bench -- <file> [para]
++use rhwp::DocumentCore;
++use std::time::Instant;
++fn main() {
++    let args: Vec<String> = std::env::args().collect();
++    if args[1] == "charts" {
++        for f in &args[2..] {
++            let d = DocumentCore::from_bytes(&std::fs::read(f).unwrap()).unwrap();
++            println!("{f}: charts {}", d.list_charts_native().unwrap());
++            for b in &d.document().bin_data_content {
++                let data = b.data.load();
++                println!("  bin id={} ext={} len={} head={:02x?}", b.id, b.extension, data.len(), &data[..data.len().min(8)]);
++                if data.starts_with(&[0xD0, 0xCF]) {
++                    println!("    ole={:?}", rhwp::parser::ole_container::parse_ole_container(&data).map(|c| c.has_ooxml_chart()));
++                    println!("    cfb={:?}", cfb::CompoundFile::open(std::io::Cursor::new(data.to_vec())).map(|_| ()));
++                    std::fs::write(format!("/tmp/claude-1000/s/164572206138/scratchpad/hwpagent/bin{}.cfb", b.id), &data[..]).ok();
++                }
++            }
++            for sec in &d.document().sections { for para in &sec.paragraphs { for c in &para.controls {
++                if let rhwp::model::control::Control::Shape(sh) = c { if let rhwp::model::shape::ShapeObject::Ole(o) = sh.as_ref() {
++                    println!("  OLE common={:?}\n  shape_attr={:?}\n  ext={}x{} bin={} raw={:02x?}", o.common, o.drawing.shape_attr, o.extent_x, o.extent_y, o.bin_data_id, &o.raw_tag_data[..o.raw_tag_data.len().min(26)]);
++                }}
++            }}}
++            for bd in &d.document().doc_info.bin_data_list {
++                println!("  docinfo {:?}", bd);
++            }
++        }
++        return;
++    }
++    if args[1] == "tohwp" {
++        let d = DocumentCore::from_bytes(&std::fs::read(&args[2]).unwrap()).unwrap();
++        println!("src charts {}", d.list_charts_native().unwrap());
++        let out = d.export_hwp_with_adapter().unwrap();
++        println!("src after export charts {}", d.list_charts_native().unwrap());
++        let d2 = DocumentCore::from_bytes(&out).unwrap();
++        println!("hwp charts {}", d2.list_charts_native().unwrap());
++        if let Ok(x) = d2.get_chart_data_by_index_native(0) { println!("data {}", &x[..x.len().min(300)]); }
++        std::fs::write(&args[3], &out).unwrap();
++        return;
++    }
++    if args[1] == "big" {
++        if std::env::var("OLDGATE").is_ok() { rhwp::model::provenance::FX_EDIT_DROPS_STORED_LAYOUT.store(true, std::sync::atomic::Ordering::Relaxed); }
++        let bytes = std::fs::read(&args[2]).unwrap();
++        let p: usize = args[3].parse().unwrap();
++        let n: usize = args[4].parse().unwrap();
++        let mut d = DocumentCore::from_bytes(&bytes).unwrap();
++        let t: String = std::iter::repeat("긴 글을 넣어 쪽이 늘어나는지 본다 ").take(n).collect();
++        d.insert_text_native(0, p, 0, &t).unwrap();
++        let out = d.export_hwp_native().unwrap();
++        let d2 = DocumentCore::from_bytes(&out).unwrap();
++        println!("big n={n} edit {} reopen {}", d.page_count(), d2.page_count());
++        if let Some(o) = args.get(5) { std::fs::create_dir_all(o).ok(); for i in 0..d.page_count() { std::fs::write(format!("{o}/e{i}.svg"), d.render_page_svg_native(i).unwrap()).unwrap(); } for i in 0..d2.page_count() { std::fs::write(format!("{o}/r{i}.svg"), d2.render_page_svg_native(i).unwrap()).unwrap(); } }
++        return;
++    }
++    if args[1] == "rand" {
++        if std::env::var("OLDGATE").is_ok() { rhwp::model::provenance::FX_EDIT_DROPS_STORED_LAYOUT.store(true, std::sync::atomic::Ordering::Relaxed); }
++        let path = &args[2];
++        let seeds: u64 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(5);
++        let bytes = std::fs::read(path).unwrap();
++        let hwpx = path.ends_with(".hwpx");
++        let base = DocumentCore::from_bytes(&bytes).unwrap();
++        println!("{} base pages {}", path, base.page_count());
++        let mut bad = 0;
++        for seed in 1..=seeds {
++            let mut st = seed.wrapping_mul(0x9E3779B97F4A7C15) | 1;
++            let mut rnd = |n: usize| { st ^= st << 13; st ^= st >> 7; st ^= st << 17; (st % (n.max(1) as u64)) as usize };
++            let mut d = DocumentCore::from_bytes(&bytes).unwrap();
++            let mut log = vec![];
++            for _ in 0..6 {
++                let ns = d.document().sections.len();
++                let s = rnd(ns);
++                let np = d.document().sections[s].paragraphs.len();
++                let p = rnd(np);
++                let len = d.document().sections[s].paragraphs[p].text.chars().count();
++                let k = rnd(4);
++                let r = match k {
++                    0 => d.insert_text_native(s, p, rnd(len + 1), "무작위 편집 글자 가나다라 마바사 아자차카 타파하 ").map(|_| ()),
++                    1 => d.split_paragraph_native(s, p, rnd(len + 1), None).map(|_| ()),
++                    2 if len > 2 => d.delete_text_native(s, p, 0, rnd(len).max(1)).map(|_| ()),
++                    _ if p + 1 < np => d.merge_paragraph_native(s, p + 1).map(|_| ()),
++                    _ => d.insert_text_native(s, p, 0, "끝").map(|_| ()),
++                };
++                log.push(format!("{k}@{s}:{p}{}", if r.is_ok() { "" } else { "!" }));
++            }
++            let out = if hwpx { d.export_hwpx_native().unwrap() } else { d.export_hwp_native().unwrap() };
++            let d2 = DocumentCore::from_bytes(&out).unwrap();
++            let (a, b) = (d.page_count(), d2.page_count());
++            if a != b { bad += 1; }
++            println!("seed {seed} edit {a} reopen {b} {} {}", if a == b { "ok" } else { "DIFF" }, log.join(" "));
++        }
++        println!("bad {bad}");
++        return;
++    }
++    if args[1] == "drift" {
++        if std::env::var("OLDGATE").is_ok() { rhwp::model::provenance::FX_EDIT_DROPS_STORED_LAYOUT.store(true, std::sync::atomic::Ordering::Relaxed); }
++        if std::env::var("NOCACHE").is_ok() { rhwp::renderer::typeset::FX_FORMAT_CACHE_OFF.store(true, std::sync::atomic::Ordering::Relaxed); }
++        let mut d = DocumentCore::from_bytes(&std::fs::read(&args[2]).unwrap()).unwrap();
++        let p: usize = args[3].parse().unwrap();
++        let len = d.document().sections[0].paragraphs[p].text.chars().count();
++        d.split_paragraph_native(0, p, len, None).unwrap();
++        d.insert_text_native(0, p + 1, 0, "호환시험글자 사과 바나나").unwrap();
++        let out = d.export_hwp_native().unwrap();
++        let d2 = DocumentCore::from_bytes(&out).unwrap();
++        println!("pages edit {} reopen {}", d.page_count(), d2.page_count());
++        { let mut d3 = DocumentCore::from_bytes(&std::fs::read(&args[2]).unwrap()).unwrap();
++          d3.split_paragraph_native(0, p, len, None).unwrap();
++          d3.insert_text_native(0, p + 1, 0, "호환시험글자 사과 바나나").unwrap(); }
++        {
++            let mut d2m = DocumentCore::from_bytes(&out).unwrap();
++            let mut dm = DocumentCore::from_bytes(&std::fs::read(&args[2]).unwrap()).unwrap();
++            dm.split_paragraph_native(0, p, len, None).unwrap();
++            dm.insert_text_native(0, p + 1, 0, "호환시험글자 사과 바나나").unwrap();
++            for x in [&mut dm, &mut d2m] { for sec in &mut x.document_mut().sections { for q in &mut sec.paragraphs { q.layout_space_metrics.clear(); } } }
++            let (ex, ey) = (format!("{:#?}", dm.document()), format!("{:#?}", d2m.document()));
++            let keep = |l: &&str| { let t = l.trim().trim_end_matches(','); !(t.parse::<i64>().is_ok()) };
++            let (lx, ly): (Vec<&str>, Vec<&str>) = (ex.lines().filter(keep).collect(), ey.lines().filter(keep).collect());
++            std::fs::write("/tmp/claude-1000/s/164572206138/scratchpad/hwpagent/dm.txt", lx.join("\n")).ok();
++            std::fs::write("/tmp/claude-1000/s/164572206138/scratchpad/hwpagent/d2m.txt", ly.join("\n")).ok();
++            println!("doc lines {} vs {}", lx.len(), ly.len());
++            let mut shown = 0;
++            for (i, (a, b)) in lx.iter().zip(ly.iter()).enumerate() { if a != b && shown < 25 { shown += 1; println!("L{i}: e {} | r {}", a.trim(), b.trim()); } }
++        }
++        let (a, b) = (&d.document().sections[0].paragraphs, &d2.document().sections[0].paragraphs);
++        for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
++            let fx = |q: &rhwp::model::paragraph::Paragraph| q.line_segs.iter().map(|l| (l.vertical_pos, l.line_height, l.text_start)).collect::<Vec<_>>();
++            let (dx, dy) = (format!("{:?}", x), format!("{:?}", y));
++            if dx != dy {
++                let k = dx.bytes().zip(dy.bytes()).take_while(|(a, b)| a == b).count();
++                let lo = k.saturating_sub(150);
++                let cut = |s: &str, a: usize| { let mut a = a; while !s.is_char_boundary(a) { a -= 1; } let mut b = (a + 300).min(s.len()); while !s.is_char_boundary(b) { b -= 1; } s[a..b].to_string() };
++                println!("para {i} debug differs at {k}\n  e …{}\n  r …{}", cut(&dx, lo), cut(&dy, lo));
++            }
++            if fx(x) != fx(y) { println!("para {i} body segs differ\n  e {:?}\n  r {:?}", fx(x), fx(y)); }
++            for (ci, (cx, cy)) in x.controls.iter().zip(y.controls.iter()).enumerate() {
++                if let (rhwp::model::control::Control::Table(tx), rhwp::model::control::Control::Table(ty)) = (cx, cy) {
++                    for (k, (c1, c2)) in tx.cells.iter().zip(ty.cells.iter()).enumerate() {
++                        for (j, (q1, q2)) in c1.paragraphs.iter().zip(c2.paragraphs.iter()).enumerate() {
++                            if fx(q1) != fx(q2) { println!("para {i} ctrl {ci} cell {k} p {j}\n  e {:?}\n  r {:?}", fx(q1), fx(q2)); }
++                        }
++                        if c1.height != c2.height { println!("para {i} cell {k} height {} vs {}", c1.height, c2.height); }
++                    }
++                }
++            }
++        }
++        return;
++    }
++    let bytes = std::fs::read(&args[1]).expect("read");
++    let t = Instant::now();
++    let mut d = DocumentCore::from_bytes(&bytes).expect("parse");
++    eprintln!("open {:?} pages {}", t.elapsed(), d.page_count());
++    let n = d.document().sections[0].paragraphs.len();
++    let p: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(n / 2);
++    for k in 0..3 {
++        let t = Instant::now();
++        d.insert_text_native(0, p, 0, "가").unwrap();
++        eprintln!("insert#{k} para {p}/{n} {:?} pages {}", t.elapsed(), d.page_count());
++    }
++    let t = Instant::now();
++    d.split_paragraph_native(0, p, 1, None).unwrap();
++    eprintln!("split {:?} pages {}", t.elapsed(), d.page_count());
++    let t = Instant::now();
++    d.merge_paragraph_native(0, p + 1).unwrap();
++    eprintln!("merge {:?} pages {}", t.elapsed(), d.page_count());
++    let t = Instant::now();
++    d.delete_text_native(0, p, 0, 1).unwrap();
++    eprintln!("delete {:?} pages {}", t.elapsed(), d.page_count());
++}

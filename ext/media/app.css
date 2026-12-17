@@ -1,0 +1,296 @@
+html, body { margin: 0; padding: 0 !important; height: 100%; background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); font-family: var(--vscode-font-family, sans-serif); font-size: 13px; }
+body { height: auto; min-height: 100%; } /* 높이를 100% 로 묶으면 #top(sticky) 이 첫 화면 높이까지만 붙어 있다가 같이 올라간다 */
+#top { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: var(--vscode-editorWidget-background, #252526); border-bottom: 1px solid var(--vscode-panel-border, #444); flex-wrap: wrap; }
+#tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#status { margin-left: auto; opacity: .75; }
+#banner { padding: 6px 10px; background: var(--vscode-inputValidation-warningBackground, #5a4a00); border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #b89500); }
+.kind { font-weight: 600; padding: 2px 6px; border-radius: 3px; background: var(--vscode-badge-background, #4d4d4d); color: var(--vscode-badge-foreground, #fff); }
+button { font: inherit; padding: 3px 9px; border: 1px solid var(--vscode-button-border, transparent); background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #fff); border-radius: 2px; cursor: pointer; }
+button:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
+button.on { background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); }
+input { font: inherit; padding: 3px 6px; background: var(--vscode-input-background, #3c3c3c); color: var(--vscode-input-foreground, #ccc); border: 1px solid var(--vscode-input-border, #555); }
+.tabs { display: inline-flex; gap: 2px; flex-wrap: wrap; }
+#view { padding: 12px; }
+.msg { padding: 24px; font-size: 14px; }
+.msg.error { color: var(--vscode-errorForeground, #f48771); }
+.docx { background: #888; padding: 10px 0; }
+.page { background: #fff; margin: 0 auto 14px; width: max-content; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+.pptx { display: flex; justify-content: center; }
+table.grid { border-collapse: collapse; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; }
+table.grid th { position: sticky; background: var(--vscode-editorWidget-background, #2d2d2d); color: var(--vscode-descriptionForeground, #aaa); font-weight: normal; border: 1px solid var(--vscode-panel-border, #444); padding: 2px 6px; z-index: 2; }
+table.grid thead th { top: 42px; }
+table.grid tbody th { left: 0; text-align: right; z-index: 1; }
+table.grid th.corner { left: 0; z-index: 3; }
+table.grid td { border: 1px solid var(--vscode-panel-border, #3c3c3c); padding: 2px 6px; min-width: 60px; max-width: 360px; white-space: pre; overflow: hidden; text-overflow: ellipsis; outline: none; }
+table.grid td:focus { outline: 2px solid var(--vscode-focusBorder, #007fd4); outline-offset: -2px; max-width: none; white-space: pre-wrap; background: var(--vscode-input-background, #1e1e1e); }
+
+/* zip 목록 */
+.zip { display: flex; gap: 12px; align-items: flex-start; }
+table.ziplist { flex: 0 1 auto; }
+.zipleft { flex: 0 1 auto; min-width: 0; }
+.zipcrumb { margin: 0 0 8px; font-size: 13px; color: var(--fx-sub, #999); }
+.zipcrumb a { color: var(--fx-accent-link, #4a90d9); text-decoration: none; cursor: pointer; }
+.zipcrumb a:hover { text-decoration: underline; }
+.zipcrumb b { color: var(--fx-text, #ddd); }
+.zipcrumb .sep { color: var(--fx-faint, #888); }
+table.ziplist td.zname .zipin { color: var(--fx-accent-link, #4a90d9); font-size: 11px; margin-left: 6px; }
+table.ziplist td { cursor: pointer; max-width: 520px; }
+table.ziplist td.zname { color: var(--vscode-descriptionForeground, #999); }
+table.ziplist td.zname b { color: var(--vscode-foreground, #ddd); font-weight: normal; }
+table.ziplist td.num { text-align: right; }
+table.ziplist tr:hover td { background: var(--vscode-list-hoverBackground, #2a2d2e); }
+table.ziplist tr.on td { background: var(--vscode-list-activeSelectionBackground, #094771); }
+.zippre { flex: 1 1 0; min-width: 0; position: sticky; top: 48px; max-height: calc(100vh - 64px); overflow: auto; }
+.zippre img { max-width: 100%; }
+.zippre pre { white-space: pre-wrap; word-break: break-all; font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; margin: 0; }
+.zipname { color: var(--vscode-descriptionForeground, #999); margin-bottom: 6px; font-size: 12px; }
+
+/* hwp 편집 */
+.hwppage { position: relative; cursor: text; width: 100%; }
+.hwppage svg { display: block; }
+.hwplayer { position: absolute; inset: 0; pointer-events: none; }
+.hwpcaret { position: absolute; width: 1.5px; background: #111; animation: hwpblink 1s steps(1) infinite; }
+.hwpcaret.off { opacity: .35; animation: none; }
+@keyframes hwpblink { 50% { opacity: 0; } }
+.hwpsel { position: absolute; background: rgba(60, 120, 220, .28); }
+.hwpime { position: absolute; width: 2em; height: 1.4em; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: transparent; opacity: 0; }
+.hwpcomp { position: absolute; background: #fff; color: #000; text-decoration: underline; white-space: pre; line-height: 1; }
+#tools button.fmt { min-width: 26px; }
+#tools button.fmt.on { background: var(--vscode-button-background, #0e639c); color: var(--vscode-button-foreground, #fff); }
+
+/* 마크다운 편집기 — VS Code 테마 색을 따른다 */
+.mdroot { max-width: 1100px; margin: 0 auto; position: relative; }
+.mdroot .milkdown {
+  --crepe-color-background: var(--vscode-editor-background);
+  --crepe-color-on-background: var(--vscode-editor-foreground);
+  --crepe-color-surface: var(--vscode-editorWidget-background, #252526);
+  --crepe-color-surface-low: var(--vscode-sideBar-background, #1f1f1f);
+  --crepe-color-on-surface: var(--vscode-editor-foreground);
+  --crepe-color-on-surface-variant: var(--vscode-descriptionForeground, #999);
+  --crepe-color-outline: var(--vscode-panel-border, #555);
+  --crepe-color-primary: var(--vscode-textLink-foreground, #4daafc);
+  --crepe-color-secondary: var(--vscode-editorWidget-border, #454545);
+  --crepe-color-on-secondary: var(--vscode-editor-foreground);
+  --crepe-color-inverse: var(--vscode-editor-foreground);
+  --crepe-color-on-inverse: var(--vscode-editor-background);
+  --crepe-color-inline-code: var(--vscode-textPreformat-foreground, #d7ba7d);
+  --crepe-color-error: var(--vscode-errorForeground, #f48771);
+  --crepe-color-hover: var(--vscode-list-hoverBackground, #2a2d2e);
+  --crepe-color-selected: var(--vscode-editor-selectionBackground, #264f78);
+  --crepe-color-inline-area: var(--vscode-textCodeBlock-background, #2b2b2b);
+  --crepe-base-font-size: 15px;
+  --crepe-font-title: var(--vscode-font-family, sans-serif);
+  --crepe-font-default: var(--vscode-font-family, sans-serif);
+  --crepe-font-code: var(--vscode-editor-font-family, monospace);
+  --crepe-shadow-1: 0 1px 3px rgba(0,0,0,.35);
+  --crepe-shadow-2: 0 2px 8px rgba(0,0,0,.4);
+  background: transparent;
+}
+.mdroot .milkdown .ProseMirror { padding: 24px 48px 120px; }
+.mdfront { max-width: 920px; margin: 0 auto 8px; color: var(--vscode-descriptionForeground, #999); font-size: 12px; }
+.mdfront pre { white-space: pre-wrap; font-family: var(--vscode-editor-font-family, monospace); }
+
+/* xlsx — 엑셀처럼 흰 바탕에 원래 서식 */
+table.grid.xl td { background: #fff; color: #000; border-color: #d4d4d4; font-family: "Malgun Gothic", "맑은 고딕", Calibri, sans-serif; font-size: 14.7px; max-width: none; overflow: hidden; vertical-align: bottom; }
+table.grid.xl td:focus { background: #fff; color: #000; }
+/* 마크다운 — VS Code 미리보기 모양에 맞춤 */
+.mdroot .milkdown .ProseMirror { font-family: var(--vscode-markdown-font-family, var(--vscode-font-family, "Segoe UI", "Malgun Gothic", sans-serif)); font-size: 14px; line-height: 1.6; color: var(--vscode-editor-foreground); padding: 20px 40px 120px !important; }
+.mdroot .milkdown .ProseMirror > * { margin-top: 0; }
+.mdroot .milkdown .ProseMirror p { margin: 0 0 .8em !important; padding: 0 !important; line-height: 1.6 !important; font-size: 14px !important; }
+.mdroot .milkdown .ProseMirror :is(h1,h2,h3,h4,h5,h6) { font-family: inherit !important; font-weight: 600 !important; line-height: 1.25 !important; margin: 1.4em 0 .6em !important; padding: 0 !important; color: var(--vscode-editor-foreground); }
+.mdroot .milkdown .ProseMirror h1 { font-size: 2em !important; padding-bottom: .3em !important; border-bottom: 1px solid var(--vscode-panel-border, rgba(127,127,127,.35)); }
+.mdroot .milkdown .ProseMirror h2 { font-size: 1.5em !important; padding-bottom: .3em !important; border-bottom: 1px solid var(--vscode-panel-border, rgba(127,127,127,.35)); }
+.mdroot .milkdown .ProseMirror h3 { font-size: 1.25em !important; }
+.mdroot .milkdown .ProseMirror h4 { font-size: 1em !important; }
+.mdroot .milkdown .ProseMirror > h1:first-child, .mdroot .milkdown .ProseMirror > h2:first-child { margin-top: .2em !important; }
+.mdroot .milkdown .ProseMirror :is(ul,ol) { margin: 0 0 .8em !important; padding-left: 1.6em !important; }
+.mdroot .milkdown .ProseMirror li p { margin: 0 !important; }
+.mdroot .milkdown .ProseMirror blockquote { margin: 0 0 .8em !important; padding: .2em 1em !important; border-left: 4px solid var(--vscode-textBlockQuote-border, rgba(127,127,127,.5)) !important; background: var(--vscode-textBlockQuote-background, rgba(127,127,127,.08)); color: var(--vscode-editor-foreground); }
+.mdroot .milkdown .ProseMirror code { font-family: var(--vscode-editor-font-family, monospace) !important; font-size: .9em !important; padding: .1em .35em !important; border-radius: 3px; background: var(--vscode-textCodeBlock-background, rgba(127,127,127,.15)) !important; color: var(--vscode-textPreformat-foreground, inherit) !important; }
+.mdroot .milkdown .ProseMirror hr { border: 0; border-top: 1px solid var(--vscode-panel-border, rgba(127,127,127,.35)); margin: 1.2em 0; }
+.mdroot .milkdown .ProseMirror a { color: var(--vscode-textLink-foreground, #4daafc) !important; text-decoration: none; }
+.mdroot .milkdown .ProseMirror a:hover { text-decoration: underline; }
+/* 표: 선·머리줄 배경·줄무늬 */
+.mdroot .milkdown .ProseMirror table { border-collapse: collapse !important; margin: 0 0 1em !important; width: auto !important; }
+.mdroot .milkdown .ProseMirror :is(th,td) { border: 1px solid var(--vscode-panel-border, rgba(127,127,127,.35)) !important; padding: 5px 10px !important; vertical-align: top; }
+.mdroot .milkdown .ProseMirror :is(th,td) p { margin: 0 !important; font-size: 13.5px !important; line-height: 1.45 !important; }
+.mdroot .milkdown .ProseMirror th { background: var(--vscode-editorWidget-background, rgba(127,127,127,.12)) !important; font-weight: 600 !important; }
+.mdroot .milkdown .ProseMirror tr:nth-child(2n) td { background: rgba(127,127,127,.05); }
+.mdroot .milkdown .milkdown-code-block { margin: 0 0 1em !important; }
+
+.mdcolhandles { position: absolute; inset: 0; pointer-events: none; }
+.mdcolhandle { position: absolute; width: 8px; cursor: col-resize; pointer-events: auto; z-index: 3; }
+.mdcolhandle:hover, .mdcolhandle.drag { background: linear-gradient(to right, transparent 3px, var(--vscode-focusBorder, #0078d4) 3px, var(--vscode-focusBorder, #0078d4) 5px, transparent 5px); }
+.mdroot .milkdown .milkdown-list-item-block .label-wrapper, .mdroot .milkdown .milkdown-list-item-block .label { color: var(--vscode-editor-foreground) !important; opacity: .75; }
+.mdroot .milkdown .milkdown-list-item-block .label-wrapper svg { fill: currentColor; }
+
+/* ===================== FraxGen 공통 디자인 (모든 형식) =====================
+   밝은 오피스풍 도구 줄 · 형식별 강조색(--fx-accent) 하나만 다르다.
+   body[data-kind] : docx · sheet · pptx · hwp · pdf · md · zip · csv
+   도구 줄 묶음 .fx-group, 단추 .fx-btn(.on), 고르기 .fx-select, 입력 .fx-input, 펼침 메뉴 .fx-menu > .fx-item, 구분선 .fx-sep */
+:root { --fx-accent: #2b579a; --fx-bar: #f8f9fa; --fx-line: #dadce0; --fx-text: #202124; --fx-sub: #5f6368; --fx-hover: #e8eaed; --fx-on: #d3e3fd; --fx-on-text: #0b57d0; --fx-desk: #e8eaed; --fx-font: "Segoe UI", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", system-ui, sans-serif;
+  /* 화면(도구 줄·메뉴·대화 상자) 색 — 편집기 CSS·JS 는 색을 박지 말고 이 변수만 쓴다. 문서 내용(종이·글자·셀)은 문서 색 그대로 */
+  --fx-surface: #fff;          /* 메뉴·대화 상자·떠 있는 창 바탕 */
+  --fx-field: #fff;            /* 입력 칸·고르기 바탕 */
+  --fx-head: #f1f3f4;          /* 표 머리·옅은 바탕(머리글 칸, 대화 상자 표 머리) */
+  --fx-soft: #e8f0fe;          /* 옅은 선택·강조 바탕 */
+  --fx-faint: #80868b;         /* 더 옅은 글자 */
+  --fx-ruler: #d9dbde;         /* 눈금자 여백 부분 */
+  --fx-ruler-body: #fff;       /* 눈금자 본문 부분 */
+  --fx-shadow: rgba(60,64,67,.2);
+  --fx-overlay: rgba(32,33,36,.45);
+  --fx-warn-bg: #fef7e0; --fx-warn-text: #5f4b00; --fx-warn-line: #f9e3a3;
+  --fx-on-accent: #fff; }
+/* 어두운 화면: 기본은 VS Code 「Dark Modern」 색, VS Code 테마가 어두우면(fx-vsdark) 그 테마 색을 그대로 빌린다 */
+body.fx-dark { --fx-bar: #252526; --fx-line: #3c3c3c; --fx-text: #cccccc; --fx-sub: #9d9d9d; --fx-hover: #37373d; --fx-on: #094771; --fx-on-text: #ffffff; --fx-desk: #1f1f1f;
+  --fx-surface: #252526; --fx-field: #313131; --fx-head: #2d2d2d; --fx-soft: #04395e; --fx-faint: #8b8b8b; --fx-ruler: #2d2d2d; --fx-ruler-body: #3a3a3a;
+  --fx-shadow: rgba(0,0,0,.5); --fx-overlay: rgba(0,0,0,.6); --fx-warn-bg: #352a05; --fx-warn-text: #f2d675; --fx-warn-line: #6b5300; }
+body.fx-vsdark { --fx-bar: var(--vscode-editorWidget-background, #252526); --fx-line: var(--vscode-editorWidget-border, var(--vscode-panel-border, #3c3c3c)); --fx-text: var(--vscode-foreground, #cccccc);
+  --fx-sub: var(--vscode-descriptionForeground, #9d9d9d); --fx-hover: var(--vscode-list-hoverBackground, #37373d); --fx-on: var(--vscode-list-activeSelectionBackground, #094771);
+  --fx-desk: var(--vscode-editor-background, #1f1f1f); --fx-surface: var(--vscode-menu-background, #252526); --fx-field: var(--vscode-input-background, #313131); --fx-soft: var(--vscode-list-inactiveSelectionBackground, #37373d); }
+/* 어두운 화면에서 형식별 강조색은 조금 밝게(어두운 바탕 위 글자·테두리로 읽히게) */
+body.fx-dark[data-kind="docx"] { --fx-accent: #4a7fd0; }
+body.fx-dark[data-kind="sheet"], body.fx-dark[data-kind="csv"] { --fx-accent: #2e9c5e; }
+body.fx-dark[data-kind="pptx"] { --fx-accent: #e0623f; }
+body.fx-dark[data-kind="hwp"] { --fx-accent: #3796d0; }
+body.fx-dark[data-kind="pdf"] { --fx-accent: #e3534f; }
+body.fx-dark[data-kind="md"], body.fx-dark[data-kind="zip"] { --fx-accent: #6b7075; }
+/* 종이 어둡게: 종이(.fx-paper)를 뒤집고 색상을 되돌려 글자는 밝게·바탕은 어둡게, 그림·동영상은 한 번 더 뒤집어 원래 색.
+   인쇄·PDF 내보내기·저장은 화면 필터와 무관(늘 흰 종이). 편집기는 종이 요소에 .fx-paper, 다시 뒤집을 요소에 .fx-noinv 만 붙인다 */
+/* contrast(.72): 흰 종이 → #242424(책상 #1f1f1f 보다 조금 밝게), 검은 글자 → #dbdbdb */
+body.fx-dark-paper .fx-paper { filter: invert(1) hue-rotate(180deg) contrast(.72); }
+/* 되돌리기는 바깥 필터의 역순(대비 먼저 되돌림) — 그래야 그림·차트가 회색으로 바래지 않는다 */
+body.fx-dark-paper .fx-paper :is(img, video, image, .fx-noinv) { filter: contrast(1.3889) hue-rotate(180deg) invert(1); }
+body.fx-dark-paper .fx-paper .fx-noinv :is(img, video, image) { filter: none; }
+/* SVG 안 <image> 는 필터를 linearRGB 로 계산해 되돌리기가 어긋난다 → sRGB 로 맞춤 */
+body.fx-dark-paper .fx-paper image { color-interpolation-filters: sRGB; }
+@media print { body.fx-dark-paper .fx-paper, body.fx-dark-paper .fx-paper * { filter: none !important; } }
+.fx-paperbtn { margin-left: auto; font-size: 12px !important; color: var(--fx-sub) !important; }
+.fx-paperbtn[hidden] { display: none !important; }
+body[data-kind="docx"] { --fx-accent: #2b579a; }
+body[data-kind="sheet"], body[data-kind="csv"] { --fx-accent: #217346; }
+body[data-kind="pptx"] { --fx-accent: #c43e1c; }
+body[data-kind="hwp"] { --fx-accent: #1a73a8; }
+body[data-kind="pdf"] { --fx-accent: #c5221f; }
+body[data-kind="md"], body[data-kind="zip"] { --fx-accent: #5f6368; }
+body.fx-app { background: var(--fx-desk); color: var(--fx-text); font-family: var(--fx-font); }
+body.fx-app #top { background: var(--fx-bar); border-bottom: 1px solid var(--fx-line); color: var(--fx-text); box-shadow: 0 1px 2px rgba(60,64,67,.08); padding: 4px 8px; gap: 4px; min-height: 36px; border-top: 3px solid var(--fx-accent); }
+body.fx-app #tools { gap: 2px; }
+body.fx-app #status { color: var(--fx-sub); font-size: 12px; }
+body.fx-app #banner { background: var(--fx-warn-bg); color: var(--fx-warn-text); border-bottom: 1px solid var(--fx-warn-line); font-size: 12px; }
+body.fx-app .kind { background: var(--fx-accent); color: var(--fx-on-accent); border-radius: 4px; font-size: 11px; letter-spacing: .3px; margin-right: 6px; }
+body.fx-app button, .fx-btn { font: 13px var(--fx-font); height: 28px; min-width: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--fx-text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+body.fx-app button:hover, .fx-btn:hover { background: var(--fx-hover); }
+body.fx-app button.on, .fx-btn.on { background: var(--fx-on); color: var(--fx-on-text); }
+body.fx-app button:disabled, .fx-btn:disabled { opacity: .4; cursor: default; background: transparent; }
+body.fx-app button.fx-primary, .fx-btn.fx-primary { background: var(--fx-accent); color: var(--fx-on-accent); }
+body.fx-app input, .fx-input, .fx-select { font: 13px var(--fx-font); height: 28px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--fx-line); border-radius: 4px; background: var(--fx-field); color: var(--fx-text); }
+body.fx-app input:focus, .fx-input:focus, .fx-select:focus { outline: 2px solid var(--fx-accent); outline-offset: -1px; border-color: transparent; }
+.fx-group { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px; border-right: 1px solid var(--fx-line); }
+.fx-group:last-child { border-right: 0; }
+.fx-sep { width: 1px; height: 20px; background: var(--fx-line); margin: 0 4px; }
+.fx-menu { position: fixed; z-index: 1000; min-width: 160px; padding: 6px 0; background: var(--fx-surface); color: var(--fx-text); border: 1px solid var(--fx-line); border-radius: 8px; box-shadow: 0 4px 16px var(--fx-shadow); font: 13px var(--fx-font); }
+.fx-menu .fx-item { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 14px; cursor: pointer; white-space: nowrap; }
+.fx-menu .fx-item:hover { background: var(--fx-hover); }
+.fx-menu .fx-item .fx-key { margin-left: auto; color: var(--fx-sub); font-size: 12px; padding-left: 20px; }
+.fx-menu .fx-hr { height: 1px; background: var(--fx-line); margin: 6px 0; }
+.fx-swatches { display: grid; grid-template-columns: repeat(10, 18px); gap: 3px; padding: 8px; }
+.fx-swatches span { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,.12); cursor: pointer; }
+.fx-swatches span:hover { outline: 2px solid var(--fx-accent, #c5221f); outline-offset: 1px; }
+.fx-swatches span.on { outline: 2px solid var(--fx-text); outline-offset: 1px; }
+/* 공용 색 판·선 목록·도형 격자 (lib/fxshape.js) — 메뉴 안팎 어디에 넣어도 같은 모양 */
+.fx-colorpick, .fx-lines, .fx-shapegrid { font: 13px var(--fx-font); color: var(--fx-text); }
+.fx-colorpick .fx-item { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 14px; cursor: pointer; white-space: nowrap; position: relative; }
+.fx-colorpick .fx-item:hover { background: var(--fx-hover); }
+.fx-colorpick .fx-hr { height: 1px; background: var(--fx-line); margin: 4px 0; }
+.fx-lines { display: flex; flex-direction: column; padding: 4px; }
+.fx-line { display: flex; align-items: center; gap: 10px; border: 0; background: none; color: inherit; padding: 5px 8px; border-radius: 4px; cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
+.fx-line:hover { background: var(--fx-hover); }
+.fx-line.on { background: var(--fx-soft); }
+.fx-line span { width: 64px; flex: none; }
+.fx-line i { flex: 1; min-width: 80px; height: 0; border-top: 1px solid currentColor; }
+.fx-sub { font-size: 11px; color: var(--fx-sub); margin: 6px 10px 2px; }
+.fx-shapegrid { display: grid; grid-template-columns: repeat(6, 32px); gap: 2px; padding: 8px; }
+.fx-shapebtn { width: 32px; height: 28px; border: 0; background: none; border-radius: 4px; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.fx-shapebtn:hover { background: var(--fx-hover); }
+/* 문서 바탕(쪽 뒤 책상) */
+body.fx-app #view { background: var(--fx-desk); }
+body.fx-app .page { box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px rgba(60,64,67,.15); }
+body.fx-dark .page { box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 4px 12px rgba(0,0,0,.5); }
+/* 마크다운 — 공통 디자인: 책상 위 흰 종이 */
+body.fx-app[data-kind="md"]:not(.fx-dark-paper) .mdroot { background: #fff; max-width: 980px; margin: 8px auto 40px; border-radius: 2px; box-shadow: 0 1px 3px rgba(60,64,67,.3), 0 4px 8px rgba(60,64,67,.15);
+  --vscode-editor-foreground: #202124; --vscode-editor-background: #fff; --vscode-panel-border: #dadce0; --vscode-editorWidget-background: #f1f3f4; --vscode-textBlockQuote-background: #f8f9fa; --vscode-textBlockQuote-border: #dadce0; --vscode-textCodeBlock-background: #f1f3f4; --vscode-textPreformat-foreground: #b3261e; --vscode-textLink-foreground: #0b57d0; --vscode-descriptionForeground: #5f6368; --vscode-list-hoverBackground: #f1f3f4; --vscode-editor-selectionBackground: #c2dbff; --vscode-sideBar-background: #f8f9fa; --vscode-editorWidget-border: #dadce0; --vscode-focusBorder: #5f6368; color: #202124; }
+body.fx-app[data-kind="md"] .mdfront { max-width: 980px; }
+/* 마크다운 — 종이 어둡게: 반전 대신 어두운 종이에 직접 색(코드·표·인용 색이 자연스럽게) */
+body.fx-app.fx-dark-paper[data-kind="md"] .mdroot { background: #252526; max-width: 980px; margin: 8px auto 40px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 4px 12px rgba(0,0,0,.4);
+  --vscode-editor-foreground: #d4d4d4; --vscode-editor-background: #252526; --vscode-panel-border: #3c3c3c; --vscode-editorWidget-background: #2d2d2d; --vscode-textBlockQuote-background: #2b2b2b; --vscode-textBlockQuote-border: #5a5a5a; --vscode-textCodeBlock-background: #1e1e1e; --vscode-textPreformat-foreground: #f28b82; --vscode-textLink-foreground: #6eb9ff; --vscode-descriptionForeground: #9d9d9d; --vscode-list-hoverBackground: #2d2d2d; --vscode-editor-selectionBackground: #264f78; --vscode-sideBar-background: #252526; --vscode-editorWidget-border: #3c3c3c; --vscode-focusBorder: #9d9d9d; color: #d4d4d4; }
+/* zip 목록 — 표(밝을 땐 흰 표, 어두울 땐 화면 색) */
+body.fx-app[data-kind="zip"] table.grid { background: var(--fx-surface); color: var(--fx-text); }
+body.fx-app[data-kind="zip"] table.grid th { background: var(--fx-head); color: var(--fx-sub); border-color: var(--fx-line); }
+body.fx-app[data-kind="zip"] table.grid td { border-color: var(--fx-line); }
+body.fx-app[data-kind="zip"] table.ziplist td.zname { color: var(--fx-faint); }
+body.fx-app[data-kind="zip"] table.ziplist td.zname b { color: var(--fx-text); }
+body.fx-app[data-kind="zip"] table.ziplist tr:hover td { background: var(--fx-hover); }
+body.fx-app[data-kind="zip"] table.ziplist tr.on td { background: var(--fx-on); color: var(--fx-on-text); }
+body.fx-app[data-kind="zip"] .zippre { background: var(--fx-surface); color: var(--fx-text); padding: 10px; border-radius: 4px; box-shadow: 0 1px 3px var(--fx-shadow); }
+body.fx-app[data-kind="zip"] .zippre:empty { visibility: hidden; }
+body.fx-app[data-kind="zip"] .zipname { color: var(--fx-sub); }
+/* zip — 어두운 화면 + 「종이 밝게」면 목록·미리보기를 흰 종이로 */
+body.fx-dark:not(.fx-dark-paper)[data-kind="zip"] :is(table.grid, .zippre) { --fx-surface: #fff; --fx-head: #f1f3f4; --fx-line: #dadce0; --fx-text: #202124; --fx-sub: #5f6368; --fx-faint: #80868b; --fx-hover: #f1f3f4; --fx-on: #d3e3fd; --fx-on-text: #0b57d0; }
+/* 공통 대화 상자(차트 데이터 편집 등) */
+.fx-dlg-back { position: fixed; inset: 0; z-index: 3000; background: var(--fx-overlay); display: flex; align-items: center; justify-content: center; font: 13px var(--fx-font); color: var(--fx-text); }
+.fx-dlg { background: var(--fx-surface); border-radius: 10px; box-shadow: 0 12px 40px var(--fx-shadow); min-width: 520px; max-width: 92vw; max-height: 90vh; display: flex; flex-direction: column; border-top: 3px solid var(--fx-accent); }
+.fx-dlg-head { padding: 12px 16px; font-size: 15px; font-weight: 600; }
+.fx-dlg-body { display: flex; gap: 16px; padding: 0 16px; overflow: auto; }
+.fx-dlg-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fx-dlg-row { display: flex; align-items: center; gap: 8px; } .fx-dlg-row > span { width: 36px; color: var(--fx-sub); }
+.fx-dlg-tools { display: flex; gap: 4px; flex-wrap: wrap; }
+.fx-dlg-scroll { max-height: 300px; max-width: 420px; overflow: auto; border: 1px solid var(--fx-line); border-radius: 4px; }
+.fx-dlg-grid { border-collapse: collapse; }
+.fx-dlg-grid th, .fx-dlg-grid td { border: 1px solid var(--fx-line); padding: 3px 6px; min-width: 56px; height: 20px; outline: none; white-space: nowrap; }
+.fx-dlg-grid th { background: var(--fx-head); font-weight: 600; }
+.fx-dlg-grid td { text-align: right; } .fx-dlg-grid td:focus, .fx-dlg-grid th:focus { box-shadow: inset 0 0 0 2px var(--fx-accent); }
+.fx-dlg-preview { width: 360px; height: 240px; border: 1px solid var(--fx-line); border-radius: 4px; overflow: hidden; }
+.fx-dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
+.fx-dlg .fx-btn { border: 1px solid var(--fx-line); } .fx-dlg .fx-btn.fx-primary { border-color: transparent; }
+
+/* 공용 세로 눈금자(lib/fxruler.js — 한글·워드): 창 왼쪽에 붙고, 보고 있는 쪽의 여백은 회색·본문은 흰색 */
+.fxr-v { position: fixed; left: 0; top: 0; bottom: 0; width: 18px; z-index: 4; background: var(--fx-desk, #e8eaed); border-right: 1px solid var(--fx-line, #ccc); overflow: hidden; user-select: none; }
+.fxr-v[hidden] { display: none; }
+.fxr-vin { position: absolute; left: 0; right: 0; background: var(--fx-ruler); }
+.fxr-body { position: absolute; left: 0; right: 0; background: var(--fx-ruler-body); }
+.fxr-svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.fxr-mk { position: absolute; left: 0; right: 0; height: 7px; margin-top: -3px; cursor: ns-resize; z-index: 1; }
+.fxr-mk::after { content: ""; position: absolute; left: 2px; right: 2px; top: 3px; height: 1px; background: var(--fx-accent, #1a73a8); }
+.fxr-mk:hover::after, .fxr-drag .fxr-mk::after { height: 2px; top: 2px; }
+
+/* 공용 도구 어두운 화면 — lib/fxshape.js · fxchart.js · fxai.js · fxruler.js (밝은 화면은 위 값 그대로) */
+/* 도형 아이콘(메뉴 그림, 문서 내용 아님): 선·화살촉을 밝게, 채움은 어두운 파랑 */
+body.fx-dark .fxs-ico [stroke="#3c4a63"] { stroke: #b4c3dc; }
+body.fx-dark .fxs-ico [fill="#3c4a63"] { fill: #b4c3dc; }
+body.fx-dark .fxs-ico [fill="#c9d7ee"] { fill: #3d5577; }
+/* 색 판: 칸 색은 그대로, 테두리만 밝게(검정 칸이 바탕에 묻히지 않게) */
+body.fx-dark .fx-swatches span { border-color: rgba(255,255,255,.22); }
+/* 눈금자 SVG(가로·세로 공용): 눈금은 옅은 글자색, 숫자는 보조 글자색 */
+body.fx-dark .fxr-svg { stroke: var(--fx-faint); fill: var(--fx-sub); }
+/* 차트 대화 상자 미리보기는 문서 모습(흰 종이) 그대로 — 테두리만 화면 선 색 */
+body.fx-dark .fx-dlg-preview { background: #fff; }
+body.fx-app button.primary { background: var(--fx-accent); color: var(--fx-on-accent); }
+
+/* 「종이 밝게/어둡게」 — 모든 형식에서 첫 줄 맨 오른쪽, 눈에 띄는 알약 단추(종이 어두움=호박색 ☀, 종이 밝음=남색 ☾) */
+body.fx-app.fx-dark #top { padding-right: 128px; }
+body.fx-app #top .fx-paperbtn { position: absolute; top: 6px; right: 8px; margin: 0; }
+:is(.fx-paperbtn, .fxd-paperbtn, .fxPaperBtn) { height: 24px !important; min-height: 0 !important; padding: 0 12px !important; border: 0 !important; border-radius: 12px !important;
+  font: 600 12px/24px "Segoe UI", "Malgun Gothic", "맑은 고딕", sans-serif !important; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.45) !important; }
+:is(.fx-paperbtn, .fxd-paperbtn, .fxPaperBtn)[data-paper="1"] { background: #f2c14e !important; color: #1f1f1f !important; }
+:is(.fx-paperbtn, .fxd-paperbtn, .fxPaperBtn)[data-paper="1"]:hover { background: #f7d272 !important; }
+:is(.fx-paperbtn, .fxd-paperbtn, .fxPaperBtn)[data-paper="0"] { background: #5b6ee1 !important; color: #fff !important; }
+:is(.fx-paperbtn, .fxd-paperbtn, .fxPaperBtn)[data-paper="0"]:hover { background: #7082ea !important; }
+
+/* 상태 글자가 잠깐 비어도 그 줄이 접히지 않게 — 접혔다 펴지면 아래 화면 높이가 바뀌어 문서가 바들거린다 */
+body.fx-app #top #status { min-height: 1.4em; display: inline-flex; align-items: center; }
+
+/* 머메이드 그림(마크다운 코드 블록 미리보기) */
+.mdroot .preview svg[id^="fxmm"] { max-width: 100%; height: auto; }
+.mdroot .md-mmerr { color: #c0392b; font-size: 12px; white-space: pre-wrap; }
+body.fx-dark .mdroot .md-mmerr { color: #f28b82; }
